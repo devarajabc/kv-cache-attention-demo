@@ -75,8 +75,8 @@ h = x + O·W_O                                        output projection + residu
 m = RMSNorm(h; γ₂)                                   post-attention RMSNorm (post_attention_layernorm)
 x⁽²⁾ = h + (SiLU(m·W_gate) ⊙ (m·W_up)) · W_down       SwiGLU MLP + residual connection</div>
 <div><b>Root mean square normalization:</b> <code>RMSNorm(v; γ)[i] = v[i] / √(mean(v²) + ε) · γ[i]</code>, ε = 1e-5. <b>SiLU:</b> <code>SiLU(z) = z · sigmoid(z) = z / (1 + e^(−z))</code>. ⊙ is element-wise multiplication.</div>
-<div>x⁽²⁾ is the input of layer 2, which repeats the same steps with its own weights and its own KV cache. After the last layer: <code>logits = lm_head(RMSNorm(x)[last token])</code> (not shown).</div>
-<div><b>Left out on purpose:</b> rotary position embedding (RoPE, applied to Q and K in Llama right after the projections), multiple heads and grouped-query attention, and the layers after layer 1. Like Llama, no projection has a bias.</div>
+<div>x⁽²⁾ is the input of layer 2, which repeats the same steps with its own weights and its own KV cache. After the last layer: <code>logits = RMSNorm(x; γ_f)[last token] · W_lm</code>, then the sampler picks the next token id. This page has one layer, so steps 9 and 10 apply this to x⁽²⁾.</div>
+<div><b>Left out on purpose:</b> rotary position embedding (RoPE, applied to Q and K in Llama right after the projections), multiple heads and grouped-query attention, and the layers after layer 1 (steps 9 and 10 treat layer 1 as the last layer). Like Llama, no projection has a bias.</div>
 </div>
 <div class="formula">
 <div><b>One decode step, end to end</b> (example: the sequence so far is "Never Gonna give", and the model produces "you")</div>
@@ -96,7 +96,7 @@ x⁽²⁾ = h + (SiLU(m·W_gate) ⊙ (m·W_up)) · W_down       SwiGLU MLP + res
 <text class="lb" x="312" y="780">output of layer L</text>
 <g class="dn d-gray"><rect x="140" y="20" width="320" height="50" rx="8"/><text x="300.0" y="45.0">Token id sampled in the previous step</text></g><g class="dn d-blue"><rect x="140" y="100" width="320" height="50" rx="8"/><text x="300.0" y="125.0">Embedding lookup → x⁽¹⁾</text></g><g class="dn d-purple"><rect x="170" y="250" width="260" height="46" rx="8"/><text x="300.0" y="273.0">RMSNorm</text></g><g class="dn d-purple"><rect x="170" y="318" width="260" height="46" rx="8"/><text x="300.0" y="341.0">Projections W_Q, W_K, W_V</text></g><g class="dn d-teal"><rect x="170" y="392" width="260" height="60" rx="8"/><text x="300.0" y="412.0">Attention</text><text class="t2" x="300.0" y="433.0">softmax(Q·Kᵀ/√d_k)·V</text></g><g class="dn d-purple"><rect x="170" y="474" width="260" height="46" rx="8"/><text x="300.0" y="497.0">Output projection W_O</text></g><g class="dn d-gray"><circle cx="300" cy="560" r="16"/><text x="300" y="560">+</text></g><g class="dn d-amber"><rect x="170" y="610" width="260" height="60" rx="8"/><text x="300.0" y="630.0">RMSNorm → MLP</text><text class="t2" x="300.0" y="651.0">(SwiGLU in Llama)</text></g><g class="dn d-gray"><circle cx="300" cy="716" r="16"/><text x="300" y="716">+</text></g><g class="dn d-green"><rect x="140" y="800" width="320" height="50" rx="8"/><text x="300.0" y="825.0">Final RMSNorm → LM head</text></g><g class="dn d-green"><rect x="140" y="880" width="320" height="50" rx="8"/><text x="300.0" y="905.0">Logits → Sampler</text></g><g class="dn d-gray"><rect x="140" y="960" width="320" height="50" rx="8"/><text x="300.0" y="985.0">New token id ("you")</text></g><g class="dn d-coral"><rect x="580" y="300" width="250" height="130" rx="8"/><text x="705" y="332">KV cache (this layer)</text><text class="t2" x="705" y="362">K, V of Never, Gonna, give, …</text><text class="t2" x="705" y="386">append-only, one per layer</text></g>
 </svg>
-<div>Attention never outputs a token: it only adds information from earlier tokens to the hidden state of the current position. The only place a vector becomes a token is the LM head and sampler at the end. Earlier tokens are never recomputed: their keys and values stay in each layer's KV cache unchanged. Prefill follows the same path with all prompt tokens at once. The step-by-step panels below show one pass through the dashed box, for layer 1.</div>
+<div>Attention never outputs a token: it only adds information from earlier tokens to the hidden state of the current position. The only place a vector becomes a token is the LM head and sampler at the end. Earlier tokens are never recomputed: their keys and values stay in each layer's KV cache unchanged. Prefill follows the same path with all prompt tokens at once. The step-by-step panels below show the embedding lookup, one pass through the dashed box (layer 1), and then the final RMSNorm, the LM head and a greedy choice, treating layer 1 as the last layer.</div>
 </div>
 <div style="display:flex;align-items:center;gap:12px;margin:0.5rem 0 0.75rem">
 <button id="play">Play</button>
@@ -127,6 +127,8 @@ const WO=gen(D,D,[-1,0,0,0,1]).map(rw=>rw.map(v=>v*0.5));
 const G1=gen(1,D,[0.5,1,1.5])[0],G2=gen(1,D,[0.5,1,1.5])[0];
 const WG=gen(D,DFF,[-1,0,0,1]),WU=gen(D,DFF,[-1,0,0,1]);
 const WD=gen(DFF,D,[-1,0,0,0,1]).map(rw=>rw.map(v=>v*0.5));
+const G3=gen(1,D,[0.5,1,1.5])[0];
+const WL=gen(D,VOCAB,[-1,0,0,1]);
 const IDS=[3,7,1,5,2,8,4,12,10,14];
 const X=IDS.map(i=>E[i]);
 const mm=(a,B)=>B[0].map((_,j)=>a.reduce((s,v,k)=>s+v*B[k][j],0));
@@ -143,7 +145,8 @@ function row(i){const s=[];for(let j=0;j<=i;j++)s.push(dot(M.Q[i],M.K[j])/SC);
  const o=Array(D).fill(0);p.forEach((w,j)=>M.V[j].forEach((v,k)=>o[k]+=w*v));
  const d=mm(o,WO),h=X[i].map((v,k)=>v+d[k]);
  const m=norm(h,G2),g=mm(m,WG),u=mm(m,WU),sg=g.map(silu),sw=sg.map((v,k)=>v*u[k]),dn=mm(sw,WD),xn=h.map((v,k)=>v+dn[k]);
- return{s,p,o,d,h,m,g,u,sg,sw,dn,xn}}
+ const fn=norm(xn,G3),lg=mm(fn,WL),lmx=Math.max(...lg),le=lg.map(v=>Math.exp(v-lmx)),lz=le.reduce((a,b)=>a+b,0),pr=le.map(v=>v/lz),arg=pr.indexOf(Math.max(...pr));
+ return{s,p,o,d,h,m,g,u,sg,sw,dn,xn,fn,lg,pr,arg}}
 const R=X.map((_,i)=>row(i));
 const f=v=>{let s=(Math.round(v*100)/100).toFixed(2);return s==='-0.00'?'0.00':s};
 const fi=v=>{v=Math.round(v*100)/100;if(Object.is(v,-0))v=0;return Number.isInteger(v)?String(v):v.toFixed(2)};
@@ -167,7 +170,9 @@ const DESC={
 5:'The output projection weight (W_O, called o_proj in Llama) maps the attention output back to d_model. The first residual connection adds the result to the layer input x (not to the normalized a). The result h is the hidden state after the attention sublayer; it goes into the MLP sublayer of the same layer.',
 6:'The MLP sublayer has its own RMSNorm (post_attention_layernorm) with its own learned weight γ₂. Each row of h is normalized into m; h itself is kept for the second residual connection.',
 7:'Llama uses a SwiGLU MLP. The gate projection weight (W_gate, gate_proj) and the up projection weight (W_up, up_proj) map m from d_model = 10 to the intermediate size d_ff = 16. SiLU is applied to the gate, the result is multiplied element-wise by the up projection, and the down projection weight (W_down, down_proj) maps it back to d_model. Each token is processed on its own: the MLP never looks at other tokens and never touches the KV cache.',
-8:'The second residual connection adds the MLP output to h. The result x⁽²⁾ is the output of layer 1 and the input of layer 2, which repeats every step above with its own weights and its own KV cache. After the last layer, Llama applies a final RMSNorm (model.norm) and lm_head to the last token only, to get the logits for the next token.'};
+8:'The second residual connection adds the MLP output to h. The result x⁽²⁾ is the output of layer 1. In a full model it is the input of layer 2, which repeats steps 1 to 8 with its own weights and its own KV cache. This page has only one layer, so the next two steps treat layer 1 as the last layer.',
+9:'After the last layer, Llama applies one more RMSNorm (model.norm) with its own learned weight γ_f. To choose the next token only the last position is needed, so only the newest token\'s row is normalized here; the rows of earlier tokens are not used.',
+10:'The language-model head weight (W_lm, called lm_head in Llama) maps the normalized vector from d_model = 10 to one score per vocabulary id (vocab = 16). These scores are the logits. Softmax turns them into probabilities, and the sampler picks the next token id from them; this page uses greedy choice (the id with the highest probability). This is the only place in the model where a vector becomes a token. The weights here are random, so the chosen id carries no meaning, and the ids on the slider are fixed in advance rather than taken from this prediction.'};
 const sec=(i,txt)=>'<div class="sec"><div class="sh">'+i+'. '+txt+'</div><div class="desc">'+DESC[i]+'</div>';
 const OPEN=new Set();
 const det=(key,label,html)=>'<details data-k="'+key+'"'+(OPEN.has(key)?' open':'')+'><summary>'+label+'</summary><div class="note">'+html+'</div></details>';
@@ -246,6 +251,21 @@ function resid2(t,fn){const L=t-1,rr=R[L];
  '<div class="note">x⁽²⁾'+L+'[0] = h'+L+'[0] + y'+L+'[0] = '+pm(+f(rr.h[0]))+' + '+pm(+f(rr.dn[0]))+' = '+f(rr.xn[0])+'</div>'}
 function fullR2(L){const rr=R[L];return cols(D).map(j=>'x⁽²⁾'+L+'['+j+'] = '+pm(+f(rr.h[j]))+' + '+pm(+f(rr.dn[j]))+' = '+f(rr.xn[j])).join('<br>')+'<br><b>x⁽²⁾'+L+' = '+vecs(rr.xn)+'</b>'}
 
+function lmhead(t){const L=t-1,rr=R[L],w=44;
+ const cell=(txt,j,cls)=>'<div class="cell '+cls+'" style="width:'+w+'px'+(j===rr.arg?';font-weight:700;border-width:2px':'')+'">'+txt+'</div>';
+ let g='<div class="col"><div class="ch">Logits and probabilities of token '+L+' (1×'+VOCAB+' each); the bold column is the greedy choice</div><div class="sg" style="grid-template-columns:76px repeat('+VOCAB+','+w+'px)"><div></div>';
+ for(let j=0;j<VOCAB;j++)g+='<div class="ch" style="text-align:center;font-size:11px">id'+j+'</div>';
+ g+='<div class="ch" style="font-size:11px">logits</div>'+rr.lg.map((v,j)=>cell(f(v),j,'new')).join('')+'<div class="ch" style="font-size:11px">probability</div>'+rr.pr.map((v,j)=>cell(f(v),j,'new')).join('')+'</div></div>';
+ return '<div class="rowflex">'+mtab('Language-model head weight W_lm ('+D+'×'+VOCAB+')',WL,null,wt)+'</div><div class="rowflex">'+g+'</div>'+
+ '<div class="note">logits'+L+'[0] = Σ_k n'+L+'[k]·W_lm[k][0] = '+rr.fn.map((v,k)=>pm(+f(v))+'·'+pm(WL[k][0])).join(' + ')+' = '+f(rr.lg[0])+
+ '<br>probability'+L+'[j] = e^(logits'+L+'[j]) / Σ_i e^(logits'+L+'[i])'+
+ '<br><b>Greedy choice: next token id = '+rr.arg+' (probability '+f(rr.pr[rr.arg])+')</b>'+
+ (t<TMAX?'<br>The slider\'s next id is fixed at '+IDS[t]+', whatever this prediction is.':'')+'</div>'}
+function fullLM(L){const rr=R[L],ex=rr.lg.map(v=>Math.exp(v)),z=ex.reduce((a,b)=>a+b,0);
+ return cols(VOCAB).map(j=>'logits'+L+'['+j+'] = '+rr.fn.map((v,k)=>pm(+f(v))+'·'+pm(WL[k][j])).join(' + ')+' = '+f(rr.lg[j])).join('<br>')+
+ '<br><br>Σ_i e^(logits'+L+'[i]) = '+ex.map(f).join(' + ')+' = '+f(z)+'<br>'+
+ cols(VOCAB).map(j=>'probability'+L+'['+j+'] = e^('+f(rr.lg[j])+') / '+f(z)+' = '+f(ex[j])+' / '+f(z)+' = '+f(rr.pr[j])).join('<br>')+
+ '<br><b>argmax = id '+rr.arg+'</b>'}
 function cum(t,g){let s=0;for(let k=1;k<=t;k++)s+=g(k);return s}
 function build(t,kv){
  const L=t-1,old=i=>i===L?'new':'redo',only=i=>i===L?'new':'skip';
@@ -265,6 +285,9 @@ function build(t,kv){
  sec(7,'MLP (SwiGLU): y = (SiLU(m·W_gate) ⊙ (m·W_up))·W_down'+rows)+mlp(t,st)+det('s7','Show all columns of g'+L+', u'+L+', s'+L+' and y'+L,fullMLP(L))+'</div>'+
  sec(8,'Second residual connection: x⁽²⁾ = h + y (output of layer 1)')+resid2(t,st)+det('s8','Show all '+D+' columns of x⁽²⁾'+L,fullR2(L))+
  (kv?'<div class="note" style="font-family:var(--font-sans)">✓ Every number of row '+L+' is identical to the no-cache version above</div>':'')+'</div>';
+ const n3=normBlock(t,only,R.map(r0=>r0.xn),R.map(r0=>r0.fn),G3,'x⁽²⁾','n','γ_f','model.norm');
+ h+=sec(9,'Final RMSNorm: n = RMSNorm(x⁽²⁾; γ_f) (last token only)')+n3.body+det('s9','Show all '+D+' columns of n'+L,n3.full)+'</div>'+
+ sec(10,'Language-model head and next-token choice: logits = n·W_lm, probability = softmax(logits) (last token only)')+lmhead(t)+det('s10','Show all '+VOCAB+' logits and probabilities of token '+L,fullLM(L))+'</div>';
  h+=kv?'<div class="stat">This step: <b>'+t+'</b> dot products, <b>1</b> row through RMSNorm, Q/K/V projections and the MLP. Cumulative dot products <b>'+cum(t,k=>k)+'</b>. The cache holds <b>'+t+'</b> key/value pairs.</div>'
       :'<div class="stat">This step: <b>'+(t*(t+1)/2)+'</b> dot products, <b>'+t+'</b> rows through RMSNorm, Q/K/V projections and the MLP. Cumulative dot products <b>'+cum(t,k=>k*(k+1)/2)+'</b>, cumulative rows <b>'+cum(t,k=>k)+'</b>.</div>';
  return h}

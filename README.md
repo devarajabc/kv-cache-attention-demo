@@ -4,7 +4,7 @@ An interactive, single-file page that walks through one Llama-style decoder laye
 
 Toy sizes: vocab = 16, d_model = 10, one attention head with d_k = d_v = 10, MLP intermediate size d_ff = 16. Weights come from a fixed random seed.
 
-Every step shows real numbers, with an expandable full calculation for the newest token:
+An end-to-end diagram of one decode step sits above the panels. Every step shows real numbers, with an expandable full calculation for the newest token:
 
 0. Embedding lookup `x = emb[ids]`
 1. Input RMSNorm `a = RMSNorm(x; γ₁)`
@@ -15,7 +15,9 @@ Every step shows real numbers, with an expandable full calculation for the newes
 5. Output projection and first residual `h = x + O·W_O`
 6. Post-attention RMSNorm `m = RMSNorm(h; γ₂)`
 7. SwiGLU MLP `y = (SiLU(m·W_gate) ⊙ (m·W_up))·W_down`
-8. Second residual `x⁽²⁾ = h + y` (input of layer 2)
+8. Second residual `x⁽²⁾ = h + y` (output of layer 1)
+9. Final RMSNorm `n = RMSNorm(x⁽²⁾; γ_f)` for the last token
+10. LM head `logits = n·W_lm`, softmax and greedy choice of the next token id (weights are random, so the choice is only a worked example)
 
 Left out on purpose: rotary position embedding (RoPE), multiple heads / grouped-query attention, and layers after layer 1.
 
