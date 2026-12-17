@@ -37,6 +37,9 @@ button{font:inherit;font-size:14px;padding:6px 14px;border-radius:8px;border:0.5
 .legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--text-secondary);margin-bottom:12px}
 .legend span{display:flex;gap:6px;align-items:center}
 .legend .cell{width:16px;height:14px}
+details{margin-top:8px}
+summary{cursor:pointer;font-size:12.5px;color:var(--text-primary);user-select:none}
+details .note{max-height:none;padding-left:14px;border-left:2px solid var(--border)}
 .desc{font-size:12.5px;color:var(--text-secondary);line-height:1.6;margin:-2px 0 8px;max-width:920px}
 .formula{border:0.5px solid var(--border);border-radius:12px;padding:12px 16px;margin:0 0 16px;font-size:13px;line-height:1.8;color:var(--text-secondary)}
 .formula b{font-weight:500;color:var(--text-primary)}
@@ -118,7 +121,7 @@ function qkv(t,qf,kvf){let h='';
  [['Q',qf],['K',kvf],['V',kvf]].forEach(([n,fn])=>{h+='<div class="rowflex" style="margin-bottom:10px">'+
   mtab(NAME[n][0]+' W_'+n+' ('+D+'×'+D+')',W[n],null,()=>'w')+'<div class="op">→</div>'+
   mtab(NAME[n][1]+' '+n+' = x·W_'+n+' ('+t+'×'+D+')',M[n].slice(0,t),lab(n.toLowerCase(),t),fn)+'</div>'});
- const L=t-1;return h+'<div class="note">'+['Q','K','V'].map(n=>expand(n,L)).join('<br>')+'<br>(the other '+(D-1)+' columns are computed the same way)</div>'}
+ const L=t-1;return h+'<div class="note">'+['Q','K','V'].map(n=>expand(n,L)).join('<br>')+'<br>(open the section below to see all '+D+' columns)</div>'}
 function pgrid(t,fn){let h='<div class="col"><div class="ch">Attention weights P</div><div class="sg" style="grid-template-columns:30px repeat('+t+',42px)"><div></div>';
  for(let j=0;j<t;j++)h+='<div class="ch" style="text-align:center;font-size:11px">k'+j+'</div>';
  for(let i=0;i<t;i++){h+='<div class="ch" style="font-size:11px">q'+i+'</div>';for(let j=0;j<t;j++){const k=fn(i,j);h+=c(k,k==='mask'||k==='skip'?'':f(R[i].p[j]),42)}}return h+'</div></div>'}
@@ -126,31 +129,41 @@ function sline(i){const q=M.Q[i],k0=M.K[0];
  return 'q'+i+'·k0 = Σ_d q'+i+'[d]·k0[d] = '+q.map((v,d)=>pm(v)+'·'+pm(k0[d])).join(' + ')+' = '+fi(dot(q,k0))+
  '<br>S'+i+' = q'+i+'·Kᵀ/√'+D+' = ['+R[i].s.map(f).join(', ')+']<br>softmax → P'+i+' = ['+R[i].p.map(f).join(', ')+']'}
 function oline(i){const r0=R[i];
- return 'O'+i+' = '+r0.p.map((w,j)=>f(w)+'·V'+j).join(' + ')+'<br>O'+i+'[0] = '+r0.p.map((w,j)=>f(w)+'·'+pm(M.V[j][0])).join(' + ')+' = '+f(r0.o[0])+'  (other columns the same way)'}
+ return 'O'+i+' = '+r0.p.map((w,j)=>f(w)+'·V'+j).join(' + ')+'<br>O'+i+'[0] = '+r0.p.map((w,j)=>f(w)+'·'+pm(M.V[j][0])).join(' + ')+' = '+f(r0.o[0])}
 function resid(t,rowsFn){const pick2=k=>R.slice(0,t).map(r0=>r0[k]);
  return '<div class="rowflex" style="margin-bottom:8px">'+mtab('Output projection weight W_O ('+D+'×'+D+')',WO,null,()=>'w')+'</div>'+
  '<div class="rowflex">'+mtab('Input hidden states x',X.slice(0,t),lab('x',t),rowsFn)+'<div class="op">+</div>'+
  mtab('Projected output O·W_O',pick2('d'),null,rowsFn)+'<div class="op">=</div>'+mtab('New hidden state x\' (to next layer)',pick2('xn'),null,rowsFn)+'</div>'}
+const OPEN=new Set();
+const det=(key,label,html)=>'<details data-k="'+key+'"'+(OPEN.has(key)?' open':'')+'><summary>'+label+'</summary><div class="note">'+html+'</div></details>';
+const cols=[...Array(D).keys()];
+function full1(L){return ['Q','K','V'].map(n=>cols.map(j=>n+L+'['+j+'] = '+X[L].map((v,k)=>pm(v)+'·'+pm(W[n][k][j])).join(' + ')+' = '+fi(M[n][L][j])).join('<br>')+'<br><b>'+n+L+' = ['+M[n][L].map(fi).join(', ')+']</b>').join('<br><br>')}
+function full2(L){return R[L].s.map((sv,j)=>'q'+L+'·k'+j+' = '+M.Q[L].map((v,d)=>pm(v)+'·'+pm(M.K[j][d])).join(' + ')+' = '+fi(dot(M.Q[L],M.K[j]))+'   → ÷√'+D+' = '+f(sv)).join('<br>')+'<br><b>S'+L+' = ['+R[L].s.map(f).join(', ')+']</b><br><b>P'+L+' = softmax(S'+L+') = ['+R[L].p.map(f).join(', ')+']</b>'}
+function full3(L){const p=R[L].p;return cols.map(c=>'O'+L+'['+c+'] = '+p.map((w,j)=>f(w)+'·'+pm(M.V[j][c])).join(' + ')+' = '+f(R[L].o[c])).join('<br>')+'<br><b>O'+L+' = ['+R[L].o.map(f).join(', ')+']</b>'}
+function full4(L){const o=R[L].o,d=R[L].d;return cols.map(c=>'(O'+L+'·W_O)['+c+'] = '+o.map((v,k)=>pm(+f(v))+'·'+pm(WO[k][c])).join(' + ')+' = '+f(d[c])).join('<br>')+
+ '<br><br>'+cols.map(c=>'x\''+L+'['+c+'] = x'+L+'['+c+'] + (O'+L+'·W_O)['+c+'] = '+fi(X[L][c])+' + '+pm(+f(d[c]))+' = '+f(R[L].xn[c])).join('<br>')+'<br><b>x\''+L+' = ['+R[L].xn.map(f).join(', ')+']</b>'}
 function cum(t,g){let s=0;for(let k=1;k<=t;k++)s+=g(k);return s}
 function render(t){
  document.getElementById('tv').textContent=t;const L=t-1,old=i=>i===L?'new':'redo',only=i=>i===L?'new':'skip';
  const Ofn=fn=>'<div class="rowflex">'+mtab('Attention output O = P·V ('+t+'×'+D+')',R.slice(0,t).map(r0=>r0.o),lab('o',t),fn)+'</div>';
  let a=sec(0,'Embedding lookup: x = emb[ids] (all '+t+' ids looked up again)')+emb(t,old)+'</div>'+
- sec(1,'Query, key and value projections: Q = x·W_Q, K = x·W_K, V = x·W_V (all '+t+' rows)')+qkv(t,old,old)+'</div>'+
+ sec(1,'Query, key and value projections: Q = x·W_Q, K = x·W_K, V = x·W_V (all '+t+' rows)')+qkv(t,old,old)+det('s1','Show all '+D+' columns of Q'+L+', K'+L+', V'+L,full1(L))+'</div>'+
  sec(2,'Attention scores and attention weights: S = Q·Kᵀ/√'+D+' + causal mask, P = softmax(S) ('+t+'×'+t+')')+pgrid(t,(i,j)=>j>i?'mask':old(i))+
- '<div class="note">'+sline(L)+'</div></div>'+
- sec(3,'Weighted sum of values: attention output O = P·V (all '+t+' rows computed, only O'+L+' is used)')+Ofn(old)+'<div class="note">'+oline(L)+'</div></div>'+
- sec(4,'Output projection and residual connection: x\' = x + O·W_O')+resid(t,old)+'</div>'+
+ '<div class="note">'+sline(L)+'</div>'+det('s2','Show every dot product q'+L+'·k_j in full',full2(L))+'</div>'+
+ sec(3,'Weighted sum of values: attention output O = P·V (all '+t+' rows computed, only O'+L+' is used)')+Ofn(old)+'<div class="note">'+oline(L)+'</div>'+det('s3','Show all '+D+' columns of O'+L,full3(L))+'</div>'+
+ sec(4,'Output projection and residual connection: x\' = x + O·W_O')+resid(t,old)+det('s4','Show all '+D+' columns of O'+L+'·W_O and x\''+L,full4(L))+'</div>'+
  '<div class="stat">Dot products this step <b>'+(t*(t+1)/2)+'</b>, cumulative <b>'+cum(t,k=>k*(k+1)/2)+'</b>; projections this step <b>'+(3*t)+'</b>, cumulative <b>'+cum(t,k=>3*k)+'</b></div>';
  let b=sec(0,'Embedding lookup: only the new id '+IDS[L])+emb(t,only)+'</div>'+
- sec(1,'Query, key and value projections for the new token only; old keys and values are read from the KV cache')+qkv(t,only,i=>i===L?'new':'cache')+'</div>'+
+ sec(1,'Query, key and value projections for the new token only; old keys and values are read from the KV cache')+qkv(t,only,i=>i===L?'new':'cache')+det('s1','Show all '+D+' columns of Q'+L+', K'+L+', V'+L,full1(L))+'</div>'+
  sec(2,'Attention scores and attention weights: one query against '+t+' keys gives one row of P')+pgrid(t,(i,j)=>j>i?'mask':(i===L?'new':'skip'))+
- '<div class="note">'+sline(L)+'</div></div>'+
- sec(3,'Weighted sum of values: attention output O'+L+' only')+Ofn(only)+'<div class="note">'+oline(L)+'</div></div>'+
- sec(4,'Output projection and residual connection: x\' = x + O·W_O')+resid(t,only)+
+ '<div class="note">'+sline(L)+'</div>'+det('s2','Show every dot product q'+L+'·k_j in full',full2(L))+'</div>'+
+ sec(3,'Weighted sum of values: attention output O'+L+' only')+Ofn(only)+'<div class="note">'+oline(L)+'</div>'+det('s3','Show all '+D+' columns of O'+L,full3(L))+'</div>'+
+ sec(4,'Output projection and residual connection: x\' = x + O·W_O')+resid(t,only)+det('s4','Show all '+D+' columns of O'+L+'·W_O and x\''+L,full4(L))+
  '<div class="note" style="font-family:var(--font-sans)">✓ Row '+L+' is identical to the no-cache version above</div></div>'+
  '<div class="stat">Dot products this step <b>'+t+'</b>, cumulative <b>'+cum(t,k=>k)+'</b>; projections this step <b>3</b>, cumulative <b>'+(3*t)+'</b>; cache holds <b>'+t+'</b> K/V pairs ('+t+'×'+D+' each)</div>';
- document.getElementById('a').innerHTML=a;document.getElementById('b').innerHTML=b}
+ document.getElementById('a').innerHTML=a;document.getElementById('b').innerHTML=b;
+ document.querySelectorAll('details').forEach(d=>d.addEventListener('toggle',()=>{const k=d.dataset.k;if(d.open)OPEN.add(k);else OPEN.delete(k);
+  document.querySelectorAll('details[data-k="'+k+'"]').forEach(o=>{if(o!==d&&o.open!==d.open)o.open=d.open})}))}
 const sl=document.getElementById('sl');sl.oninput=()=>render(+sl.value);
 let timer=null;const pb=document.getElementById('play');
 pb.onclick=()=>{if(timer){clearInterval(timer);timer=null;pb.textContent='Play';return}
