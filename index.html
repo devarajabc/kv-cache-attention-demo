@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Attention decode: with vs. without KV cache</title>
+<title>One Llama decoder layer: with vs. without KV cache</title>
 <style>
 :root{--text-primary:#1f1f1f;--text-secondary:#5e5e5e;--text-muted:#878787;--border:rgba(0,0,0,.12);--bg-neutral:#efefef;--page:#ffffff;
 --new-bg:#FAEEDA;--new-fg:#633806;--new-bd:#BA7517;--redo-bg:#FAECE7;--redo-fg:#712B13;--redo-bd:#D85A30;--cache-bg:#E1F5EE;--cache-fg:#085041;--cache-bd:#1D9E75;
@@ -11,7 +11,7 @@
 @media (prefers-color-scheme:dark){:root{--text-primary:#ececec;--text-secondary:#b3b3b3;--text-muted:#878787;--border:rgba(255,255,255,.14);--bg-neutral:#2c2c2c;--page:#191919;
 --new-bg:#633806;--new-fg:#FAEEDA;--new-bd:#EF9F27;--redo-bg:#712B13;--redo-fg:#FAECE7;--redo-bd:#F0997B;--cache-bg:#085041;--cache-fg:#E1F5EE;--cache-bd:#5DCAA5}}
 body{margin:0;background:var(--page);color:var(--text-primary);font-family:var(--font-sans)}
-main{max-width:1180px;margin:0 auto;padding:24px 20px 48px}
+main{max-width:1240px;margin:0 auto;padding:24px 20px 48px}
 h1{font-size:22px;font-weight:500;margin:0 0 6px}
 .lead{font-size:14px;color:var(--text-secondary);line-height:1.6;margin:0 0 16px}
 button{font:inherit;font-size:14px;padding:6px 14px;border-radius:8px;border:0.5px solid var(--text-muted);background:transparent;color:var(--text-primary);cursor:pointer}
@@ -26,35 +26,43 @@ button{font:inherit;font-size:14px;padding:6px 14px;border-radius:8px;border:0.5
 .ch{font-size:12px;color:var(--text-secondary);height:16px;white-space:nowrap}
 .panel{border:0.5px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:12px;overflow-x:auto}
 .pt{font-size:15px;font-weight:500;margin-bottom:10px}
-.sec{margin-bottom:16px}
+.sec{margin-bottom:18px}
 .sh{font-size:13px;font-weight:500;margin-bottom:6px}
+.sub{font-size:12px;font-weight:500;color:var(--text-secondary);margin:4px 0 4px}
 .note{font-size:12px;color:var(--text-secondary);font-family:var(--font-mono);line-height:1.7;margin-top:6px;word-break:break-word}
 .sg{display:grid;gap:2px}
-.rowflex{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start}
+.rowflex{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start;margin-bottom:8px}
 .op{font-size:16px;color:var(--text-secondary);align-self:center;padding:0 2px}
 .stat{font-size:13px;color:var(--text-secondary)}
 .stat b{font-weight:500;color:var(--text-primary)}
 .legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--text-secondary);margin-bottom:12px}
 .legend span{display:flex;gap:6px;align-items:center}
 .legend .cell{width:16px;height:14px}
-details{margin-top:8px}
-summary{cursor:pointer;font-size:12.5px;color:var(--text-primary);user-select:none}
-details .note{max-height:none;padding-left:14px;border-left:2px solid var(--border)}
-.desc{font-size:12.5px;color:var(--text-secondary);line-height:1.6;margin:-2px 0 8px;max-width:920px}
+.desc{font-size:12.5px;color:var(--text-secondary);line-height:1.6;margin:-2px 0 8px;max-width:960px}
+.desc code,.formula code{font-family:var(--font-mono);color:var(--text-primary)}
 .formula{border:0.5px solid var(--border);border-radius:12px;padding:12px 16px;margin:0 0 16px;font-size:13px;line-height:1.8;color:var(--text-secondary)}
 .formula b{font-weight:500;color:var(--text-primary)}
-.formula code{font-family:var(--font-mono);color:var(--text-primary)}
+.formula .eq{font-family:var(--font-mono);color:var(--text-primary);padding-left:14px;white-space:pre}
+details{margin-top:8px}
+summary{cursor:pointer;font-size:12.5px;color:var(--text-primary);user-select:none}
+details .note{padding-left:14px;border-left:2px solid var(--border)}
 </style>
 </head>
 <body>
 <main>
-<h1>Attention decode: with vs. without KV cache</h1>
-<p class="lead">A toy single-layer, single-head causal attention with vocab = 16, model dimension d_model = 10 and head dimension d_k = d_v = 10, so the query, key, value and output projection weights (W_Q, W_K, W_V, W_O) are all 10×10. The weights come from a fixed random seed. Drag the slider to grow the sequence from 1 to 10 tokens and compare every step: embedding lookup, query/key/value projections, attention scores, softmax, weighted sum of values, output projection and residual connection. All numbers are computed live.</p>
+<h1>One Llama decoder layer: with vs. without KV cache</h1>
+<p class="lead">A toy version of one Llama-style decoder layer with vocab = 16, model dimension d_model = 10, a single attention head with head dimension d_k = d_v = 10, and MLP intermediate size d_ff = 16. The weights come from a fixed random seed. Drag the slider to grow the sequence from 1 to 10 tokens and compare decoding without and with a KV cache, step by step. All numbers are computed live.</p>
 <div class="formula">
-<div><b>Scaled dot-product attention:</b> <code>Attention(Q, K, V) = softmax(Q·Kᵀ / √d_k) · V</code></div>
-<div><b>Multi-head attention:</b> <code>MultiHead(x) = Concat(head_1, …, head_h) · W_O</code>, where <code>head_i = Attention(x·W_Q,i, x·W_K,i, x·W_V,i)</code></div>
-<div><b>Residual connection</b> (part of the Transformer block, not of attention): <code>x' = x + MultiHead(x)</code></div>
-<div>This page uses a single head (h = 1) and leaves out the normalization layers (RMSNorm in Llama) so every number stays easy to follow.</div>
+<div><b>One decoder layer</b> (Llama order, every weight belongs to this layer):</div>
+<div class="eq">a = RMSNorm(x; γ₁)                                   input RMSNorm (input_layernorm)
+Q = a·W_Q,  K = a·W_K,  V = a·W_V                    query, key and value projections
+O = softmax(Q·Kᵀ / √d_k + causal mask) · V           scaled dot-product attention
+h = x + O·W_O                                        output projection + residual connection
+m = RMSNorm(h; γ₂)                                   post-attention RMSNorm (post_attention_layernorm)
+x⁽²⁾ = h + (SiLU(m·W_gate) ⊙ (m·W_up)) · W_down       SwiGLU MLP + residual connection</div>
+<div><b>Root mean square normalization:</b> <code>RMSNorm(v; γ)[i] = v[i] / √(mean(v²) + ε) · γ[i]</code>, ε = 1e-5. <b>SiLU:</b> <code>SiLU(z) = z · sigmoid(z) = z / (1 + e^(−z))</code>. ⊙ is element-wise multiplication.</div>
+<div>x⁽²⁾ is the input of layer 2, which repeats the same steps with its own weights and its own KV cache. After the last layer: <code>logits = lm_head(RMSNorm(x)[last token])</code> (not shown).</div>
+<div><b>Left out on purpose:</b> rotary position embedding (RoPE, applied to Q and K in Llama right after the projections), multiple heads and grouped-query attention, and the layers after layer 1. Like Llama, no projection has a bias.</div>
 </div>
 <div style="display:flex;align-items:center;gap:12px;margin:0.5rem 0 0.75rem">
 <button id="play">Play</button>
@@ -70,11 +78,11 @@ details .note{max-height:none;padding-left:14px;border-left:2px solid var(--bord
 <span><span class="cell skip"></span>Not needed</span>
 <span><span class="cell mask"></span>Masked</span>
 </div>
-<div class="panel"><div class="pt">Without KV cache: rerun all t tokens every step</div><div id="a"></div></div>
-<div class="panel"><div class="pt">With KV cache: run only the new token every step</div><div id="b"></div></div>
+<div class="panel"><div class="pt">Without KV cache: rerun all t tokens through the layer every step</div><div id="a"></div></div>
+<div class="panel"><div class="pt">With KV cache: run only the new token through the layer every step</div><div id="b"></div></div>
 </main>
 <script>
-const D=10,VOCAB=16,TMAX=10;
+const D=10,DFF=16,VOCAB=16,TMAX=10,EPS=1e-5;
 function rng(seed){return()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 const r=rng(20261217);
 const pick=a=>a[Math.floor(r()*a.length)];
@@ -82,93 +90,153 @@ const gen=(n,m,vals)=>Array.from({length:n},()=>Array.from({length:m},()=>pick(v
 const E=gen(VOCAB,D,[0,1]);
 const W={Q:gen(D,D,[-1,0,0,1]),K:gen(D,D,[-1,0,0,1]),V:gen(D,D,[-1,0,0,1])};
 const WO=gen(D,D,[-1,0,0,0,1]).map(rw=>rw.map(v=>v*0.5));
+const G1=gen(1,D,[0.5,1,1.5])[0],G2=gen(1,D,[0.5,1,1.5])[0];
+const WG=gen(D,DFF,[-1,0,0,1]),WU=gen(D,DFF,[-1,0,0,1]);
+const WD=gen(DFF,D,[-1,0,0,0,1]).map(rw=>rw.map(v=>v*0.5));
 const IDS=[3,7,1,5,2,8,4,12,10,14];
 const X=IDS.map(i=>E[i]);
 const mm=(a,B)=>B[0].map((_,j)=>a.reduce((s,v,k)=>s+v*B[k][j],0));
 const dot=(a,b)=>a.reduce((s,v,k)=>s+v*b[k],0);
-const M={Q:X.map(x=>mm(x,W.Q)),K:X.map(x=>mm(x,W.K)),V:X.map(x=>mm(x,W.V))};
+const sumsq=v=>v.reduce((s,x)=>s+x*x,0);
+const rmsOf=v=>Math.sqrt(sumsq(v)/v.length+EPS);
+const norm=(v,g)=>{const q=rmsOf(v);return v.map((x,i)=>x/q*g[i])};
+const silu=z=>z/(1+Math.exp(-z));
+const A=X.map(x=>norm(x,G1));
+const M={Q:A.map(a=>mm(a,W.Q)),K:A.map(a=>mm(a,W.K)),V:A.map(a=>mm(a,W.V))};
 const SC=Math.sqrt(D);
 function row(i){const s=[];for(let j=0;j<=i;j++)s.push(dot(M.Q[i],M.K[j])/SC);
- const m=Math.max(...s),e=s.map(x=>Math.exp(x-m)),z=e.reduce((a,b)=>a+b,0),p=e.map(x=>x/z);
+ const mx=Math.max(...s),e=s.map(x=>Math.exp(x-mx)),z=e.reduce((a,b)=>a+b,0),p=e.map(x=>x/z);
  const o=Array(D).fill(0);p.forEach((w,j)=>M.V[j].forEach((v,k)=>o[k]+=w*v));
- const d=mm(o,WO),xn=X[i].map((v,k)=>v+d[k]);return{s,p,o,d,xn}}
+ const d=mm(o,WO),h=X[i].map((v,k)=>v+d[k]);
+ const m=norm(h,G2),g=mm(m,WG),u=mm(m,WU),sg=g.map(silu),sw=sg.map((v,k)=>v*u[k]),dn=mm(sw,WD),xn=h.map((v,k)=>v+dn[k]);
+ return{s,p,o,d,h,m,g,u,sg,sw,dn,xn}}
 const R=X.map((_,i)=>row(i));
 const f=v=>{let s=(Math.round(v*100)/100).toFixed(2);return s==='-0.00'?'0.00':s};
 const fi=v=>{v=Math.round(v*100)/100;if(Object.is(v,-0))v=0;return Number.isInteger(v)?String(v):v.toFixed(2)};
 const pm=v=>{const t=fi(v);return t[0]==='-'?'('+t+')':t};
 const c=(cls,txt,w)=>'<div class="cell '+cls+'" style="width:'+w+'px">'+txt+'</div>';
 const isInt=A=>A.every(rw=>rw.every(v=>Number.isInteger(v)));
-function mtab(title,A,rl,clsFn){const n=A[0].length,w=isInt(A)?22:38;
+function mtab(title,Am,rl,clsFn){const n=Am[0].length,w=isInt(Am)?22:38;
  let h='<div class="col"><div class="ch">'+title+'</div><div class="sg" style="grid-template-columns:'+(rl?'30px ':'')+'repeat('+n+','+w+'px)">';
- A.forEach((rw,i)=>{if(rl)h+='<div class="ch" style="font-size:11px">'+rl[i]+'</div>';const k=clsFn(i);rw.forEach(v=>h+=c(k,k==='skip'?'':fi(v),w))});return h+'</div></div>'}
-const DESC={
-0:'The token embedding table (emb) is a model weight with one row per vocabulary id. Looking up the token ids picks out rows and gives the input hidden states (x), one row per token.',
-1:'The query projection weight (W_Q), key projection weight (W_K) and value projection weight (W_V) are learned model weights. Multiplying x by each one gives the queries (Q), keys (K) and values (V).',
-'1b':'The KV cache keeps the keys and values of every earlier token so they are never recomputed. The new token\'s key and value are appended as one new row of the key cache and the value cache (in a real model this happens in every layer and for every KV head). Queries are not cached, because no later step needs an old query. The attention in the next step reads all rows, including the one just written.',
-2:'Attention scores (S) are the dot products of each query with every key, scaled by 1/√d_k. The causal mask hides later tokens. Row-wise softmax turns each row of scores into attention weights (P) that sum to 1.',
-3:'The attention output (O) of each token is the sum of all value vectors, each multiplied by that token\'s attention weight for it.',
-4:'The output projection weight (W_O, called o_proj in Llama) is a learned model weight that maps the attention output back to d_model. The residual connection adds the result to the input x; the new hidden state (x\') goes to the next layer.'};
-const NAME={Q:['Query projection weight','Queries'],K:['Key projection weight','Keys'],V:['Value projection weight','Values']};
-const sec=(i,txt)=>'<div class="sec"><div class="sh">'+i+'. '+txt+'</div><div class="desc">'+DESC[i]+'</div>';
+ Am.forEach((rw,i)=>{if(rl)h+='<div class="ch" style="font-size:11px">'+rl[i]+'</div>';const k=clsFn(i);rw.forEach(v=>h+=c(k,k==='skip'?'':fi(v),w))});return h+'</div></div>'}
 const lab=(p,t)=>[...Array(t).keys()].map(i=>p+i);
+const op=s=>'<div class="op">'+s+'</div>';
+const wt=()=>'w';
+const vecs=v=>'['+v.map(f).join(', ')+']';
+const DESC={
+0:'The token embedding table (emb) is a model weight with one row per vocabulary id. Looking up the token ids gives x, the input hidden states of layer 1, one row per token. Only layer 1 starts from the embedding; every later layer starts from the previous layer\'s output.',
+1:'Before attention, each row of x goes through root mean square normalization (RMSNorm, called input_layernorm in Llama): divide the row by its root mean square √(mean(x²) + ε), then multiply element-wise by the learned RMSNorm weight γ₁. Unlike LayerNorm it does not subtract the mean and has no bias. The projections use the normalized a; the original x is kept for the residual connection.',
+2:'The query, key and value projection weights (W_Q, W_K, W_V) are learned model weights of this layer. Multiplying the normalized input a by each one gives the queries (Q), keys (K) and values (V). In Llama, rotary position embedding (RoPE) would now be applied to Q and K; this page leaves it out.',
+'2b':'The KV cache keeps the keys and values of every earlier token of this layer, so they are never recomputed. The new token\'s key and value are appended as one new row of the key cache and the value cache (in a full model: once per layer and per KV head; in Llama the cached key is the one after RoPE). Queries are not cached, because no later step needs an old query. The attention in the next step reads all rows, including the one just written.',
+3:'Attention scores (S) are the dot products of each query with every key, scaled by 1/√d_k. The causal mask hides later tokens. Row-wise softmax turns each row of scores into attention weights (P) that sum to 1.',
+4:'The attention output (O) of each token is the sum of all value vectors, each multiplied by that token\'s attention weight for it. This is the only step in the whole layer where a token uses information from other tokens.',
+5:'The output projection weight (W_O, called o_proj in Llama) maps the attention output back to d_model. The first residual connection adds the result to the layer input x (not to the normalized a). The result h is the hidden state after the attention sublayer; it goes into the MLP sublayer of the same layer.',
+6:'The MLP sublayer has its own RMSNorm (post_attention_layernorm) with its own learned weight γ₂. Each row of h is normalized into m; h itself is kept for the second residual connection.',
+7:'Llama uses a SwiGLU MLP. The gate projection weight (W_gate, gate_proj) and the up projection weight (W_up, up_proj) map m from d_model = 10 to the intermediate size d_ff = 16. SiLU is applied to the gate, the result is multiplied element-wise by the up projection, and the down projection weight (W_down, down_proj) maps it back to d_model. Each token is processed on its own: the MLP never looks at other tokens and never touches the KV cache.',
+8:'The second residual connection adds the MLP output to h. The result x⁽²⁾ is the output of layer 1 and the input of layer 2, which repeats every step above with its own weights and its own KV cache. After the last layer, Llama applies a final RMSNorm (model.norm) and lm_head to the last token only, to get the logits for the next token.'};
+const sec=(i,txt)=>'<div class="sec"><div class="sh">'+i+'. '+txt+'</div><div class="desc">'+DESC[i]+'</div>';
+const OPEN=new Set();
+const det=(key,label,html)=>'<details data-k="'+key+'"'+(OPEN.has(key)?' open':'')+'><summary>'+label+'</summary><div class="note">'+html+'</div></details>';
+const cols=n=>[...Array(n).keys()];
+
 function emb(t,fn){
  const used={};for(let i=0;i<t;i++){const z=fn(i);if(z!=='skip')used[IDS[i]]=z}
  return '<div class="note" style="margin:0 0 6px">ids = ['+IDS.slice(0,t).join(', ')+']</div><div class="rowflex">'+
- mtab('Token embedding table emb ('+VOCAB+'×'+D+', weight)',E,[...Array(VOCAB).keys()].map(v=>'id'+v),v=>used[v]||'w')+
- '<div class="op" style="margin-top:60px">→</div>'+mtab('Input hidden states x = emb[ids] ('+t+'×'+D+')',X.slice(0,t),lab('x',t),fn)+'</div>'}
-function expand(n,i){const x=X[i],Wm=W[n];
- return n+i+'[0] = Σ_k x'+i+'[k]·W_'+n+'[k][0] = '+x.map((v,k)=>pm(v)+'·'+pm(Wm[k][0])).join(' + ')+' = '+fi(M[n][i][0])}
-function qkv(t,qf,kvf){let h='';
- [['Q',qf],['K',kvf],['V',kvf]].forEach(([n,fn])=>{h+='<div class="rowflex" style="margin-bottom:10px">'+
-  mtab(NAME[n][0]+' W_'+n+' ('+D+'×'+D+')',W[n],null,()=>'w')+'<div class="op">→</div>'+
-  mtab(NAME[n][1]+' '+n+' = x·W_'+n+' ('+t+'×'+D+')',M[n].slice(0,t),lab(n.toLowerCase(),t),fn)+'</div>'});
- const L=t-1;return h+'<div class="note">'+['Q','K','V'].map(n=>expand(n,L)).join('<br>')+'<br>(open the section below to see all '+D+' columns)</div>'}
+ mtab('Token embedding table emb ('+VOCAB+'×'+D+', weight)',E,cols(VOCAB).map(v=>'id'+v),v=>used[v]||'w')+
+ '<div class="op" style="margin-top:60px">→</div>'+mtab('Layer-1 input hidden states x = emb[ids] ('+t+'×'+D+')',X.slice(0,t),lab('x',t),fn)+'</div>'}
+
+function normBlock(t,fn,IN,OUT,G,inN,outN,gN,gName){const L=t-1,v=IN[L],q=rmsOf(v);
+ const body='<div class="rowflex">'+mtab('RMSNorm weight '+gN+' ('+gName+', '+D+')',[G],null,wt)+'</div>'+
+ '<div class="rowflex">'+mtab(inN+' ('+t+'×'+D+')',IN.slice(0,t),lab(inN,t),fn)+op('→')+
+ mtab('rms('+inN+')',IN.slice(0,t).map(x=>[rmsOf(x)]),null,fn)+op('→')+
+ mtab(outN+' = '+inN+' / rms · '+gN+' ('+t+'×'+D+')',OUT.slice(0,t),lab(outN,t),fn)+'</div>';
+ const nt='<div class="note">rms('+inN+L+') = √( Σ '+inN+L+'[k]² / '+D+' + ε ) = √( '+f(sumsq(v))+' / '+D+' + 0.00001 ) = '+f(q)+
+ '<br>'+outN+L+'[0] = '+inN+L+'[0] / rms · '+gN+'[0] = '+pm(v[0])+' / '+f(q)+' · '+pm(G[0])+' = '+f(OUT[L][0])+'</div>';
+ const full='Σ '+inN+L+'[k]² = '+v.map(x=>pm(+f(x))+'²').join(' + ')+' = '+f(sumsq(v))+'<br>rms = √('+f(sumsq(v))+' / '+D+' + 0.00001) = '+f(q)+'<br><br>'+
+ cols(D).map(j=>outN+L+'['+j+'] = '+pm(+f(v[j]))+' / '+f(q)+' · '+pm(G[j])+' = '+f(OUT[L][j])).join('<br>')+'<br><b>'+outN+L+' = '+vecs(OUT[L])+'</b>';
+ return {body:body+nt,full}}
+
+function qkv(t,qf,kvf){let h='';const NAME={Q:['Query projection weight','Queries'],K:['Key projection weight','Keys'],V:['Value projection weight','Values']};
+ ['Q','K','V'].forEach(n=>{const fn=n==='Q'?qf:kvf;h+='<div class="rowflex">'+
+  mtab(NAME[n][0]+' W_'+n+' ('+D+'×'+D+')',W[n],null,wt)+op('→')+
+  mtab(NAME[n][1]+' '+n+' = a·W_'+n+' ('+t+'×'+D+')',M[n].slice(0,t),lab(n.toLowerCase(),t),fn)+'</div>'});
+ const L=t-1;
+ return h+'<div class="note">'+['Q','K','V'].map(n=>n+L+'[0] = Σ_k a'+L+'[k]·W_'+n+'[k][0] = '+A[L].map((v,k)=>pm(+f(v))+'·'+pm(W[n][k][0])).join(' + ')+' = '+f(M[n][L][0])).join('<br>')+'<br>(open the section below to see all '+D+' columns)</div>'}
+function fullQKV(L){return ['Q','K','V'].map(n=>cols(D).map(j=>n+L+'['+j+'] = '+A[L].map((v,k)=>pm(+f(v))+'·'+pm(W[n][k][j])).join(' + ')+' = '+f(M[n][L][j])).join('<br>')+'<br><b>'+n+L+' = '+vecs(M[n][L])+'</b>').join('<br><br>')}
+
+function cacheW(t){const L=t-1,cl=i=>i===L?'new':'cache';
+ return '<div class="rowflex">'+mtab('Key cache after write ('+t+'×'+D+')',M.K.slice(0,t),lab('k',t),cl)+mtab('Value cache after write ('+t+'×'+D+')',M.V.slice(0,t),lab('v',t),cl)+'</div>'+
+ '<div class="note">key_cache[row '+L+'] ← k'+L+' = '+vecs(M.K[L])+'<br>value_cache[row '+L+'] ← v'+L+' = '+vecs(M.V[L])+'<br>'+
+ 'The cache now holds '+t+' rows × '+D+' values × 2 (key and value) = '+(t*D*2)+' numbers for this layer and head.</div>'+
+ '<div class="desc" style="margin-top:6px">In real systems: SGLang writes with <code>token_to_kv_pool.set_kv_buffer(...)</code> inside the attention backend, just before the attention kernel runs; vLLM writes with its <code>reshape_and_cache</code> kernel into PagedAttention blocks.</div>'}
+
 function pgrid(t,fn){let h='<div class="col"><div class="ch">Attention weights P</div><div class="sg" style="grid-template-columns:30px repeat('+t+',42px)"><div></div>';
  for(let j=0;j<t;j++)h+='<div class="ch" style="text-align:center;font-size:11px">k'+j+'</div>';
  for(let i=0;i<t;i++){h+='<div class="ch" style="font-size:11px">q'+i+'</div>';for(let j=0;j<t;j++){const k=fn(i,j);h+=c(k,k==='mask'||k==='skip'?'':f(R[i].p[j]),42)}}return h+'</div></div>'}
 function sline(i){const q=M.Q[i],k0=M.K[0];
- return 'q'+i+'·k0 = Σ_d q'+i+'[d]·k0[d] = '+q.map((v,d)=>pm(v)+'·'+pm(k0[d])).join(' + ')+' = '+fi(dot(q,k0))+
- '<br>S'+i+' = q'+i+'·Kᵀ/√'+D+' = ['+R[i].s.map(f).join(', ')+']<br>softmax → P'+i+' = ['+R[i].p.map(f).join(', ')+']'}
+ return 'q'+i+'·k0 = Σ_d q'+i+'[d]·k0[d] = '+q.map((v,d)=>pm(+f(v))+'·'+pm(+f(k0[d]))).join(' + ')+' = '+f(dot(q,k0))+
+ '<br>S'+i+' = q'+i+'·Kᵀ/√'+D+' = '+vecs(R[i].s)+'<br>softmax → P'+i+' = '+vecs(R[i].p)}
+function fullS(L){return R[L].s.map((sv,j)=>'q'+L+'·k'+j+' = '+M.Q[L].map((v,d)=>pm(+f(v))+'·'+pm(+f(M.K[j][d]))).join(' + ')+' = '+f(dot(M.Q[L],M.K[j]))+'   → ÷√'+D+' = '+f(sv)).join('<br>')+
+ '<br><b>S'+L+' = '+vecs(R[L].s)+'</b><br><b>P'+L+' = softmax(S'+L+') = '+vecs(R[L].p)+'</b>'}
+
 function oline(i){const r0=R[i];
- return 'O'+i+' = '+r0.p.map((w,j)=>f(w)+'·V'+j).join(' + ')+'<br>O'+i+'[0] = '+r0.p.map((w,j)=>f(w)+'·'+pm(M.V[j][0])).join(' + ')+' = '+f(r0.o[0])}
-function resid(t,rowsFn){const pick2=k=>R.slice(0,t).map(r0=>r0[k]);
- return '<div class="rowflex" style="margin-bottom:8px">'+mtab('Output projection weight W_O ('+D+'×'+D+')',WO,null,()=>'w')+'</div>'+
- '<div class="rowflex">'+mtab('Input hidden states x',X.slice(0,t),lab('x',t),rowsFn)+'<div class="op">+</div>'+
- mtab('Projected output O·W_O',pick2('d'),null,rowsFn)+'<div class="op">=</div>'+mtab('New hidden state x\' (to next layer)',pick2('xn'),null,rowsFn)+'</div>'}
-const OPEN=new Set();
-const det=(key,label,html)=>'<details data-k="'+key+'"'+(OPEN.has(key)?' open':'')+'><summary>'+label+'</summary><div class="note">'+html+'</div></details>';
-const cols=[...Array(D).keys()];
-function full1(L){return ['Q','K','V'].map(n=>cols.map(j=>n+L+'['+j+'] = '+X[L].map((v,k)=>pm(v)+'·'+pm(W[n][k][j])).join(' + ')+' = '+fi(M[n][L][j])).join('<br>')+'<br><b>'+n+L+' = ['+M[n][L].map(fi).join(', ')+']</b>').join('<br><br>')}
-function full2(L){return R[L].s.map((sv,j)=>'q'+L+'·k'+j+' = '+M.Q[L].map((v,d)=>pm(v)+'·'+pm(M.K[j][d])).join(' + ')+' = '+fi(dot(M.Q[L],M.K[j]))+'   → ÷√'+D+' = '+f(sv)).join('<br>')+'<br><b>S'+L+' = ['+R[L].s.map(f).join(', ')+']</b><br><b>P'+L+' = softmax(S'+L+') = ['+R[L].p.map(f).join(', ')+']</b>'}
-function full3(L){const p=R[L].p;return cols.map(c=>'O'+L+'['+c+'] = '+p.map((w,j)=>f(w)+'·'+pm(M.V[j][c])).join(' + ')+' = '+f(R[L].o[c])).join('<br>')+'<br><b>O'+L+' = ['+R[L].o.map(f).join(', ')+']</b>'}
-function full4(L){const o=R[L].o,d=R[L].d;return cols.map(c=>'(O'+L+'·W_O)['+c+'] = '+o.map((v,k)=>pm(+f(v))+'·'+pm(WO[k][c])).join(' + ')+' = '+f(d[c])).join('<br>')+
- '<br><br>'+cols.map(c=>'x\''+L+'['+c+'] = x'+L+'['+c+'] + (O'+L+'·W_O)['+c+'] = '+fi(X[L][c])+' + '+pm(+f(d[c]))+' = '+f(R[L].xn[c])).join('<br>')+'<br><b>x\''+L+' = ['+R[L].xn.map(f).join(', ')+']</b>'}
-function cacheW(t){const L=t-1,cl=i=>i===L?'new':'cache';
- return '<div class="rowflex">'+mtab('Key cache after write ('+t+'×'+D+')',M.K.slice(0,t),lab('k',t),cl)+mtab('Value cache after write ('+t+'×'+D+')',M.V.slice(0,t),lab('v',t),cl)+'</div>'+
- '<div class="note">key_cache[row '+L+'] ← k'+L+' = ['+M.K[L].map(fi).join(', ')+']<br>value_cache[row '+L+'] ← v'+L+' = ['+M.V[L].map(fi).join(', ')+']<br>'+
- 'Cache now holds '+t+' rows × '+D+' values × 2 (key and value) = '+(t*D*2)+' numbers for this layer and head.</div>'+
- '<div class="desc" style="margin-top:6px">In real systems: SGLang writes with <code>token_to_kv_pool.set_kv_buffer(...)</code> inside the attention backend, just before the attention kernel runs; vLLM writes with its <code>reshape_and_cache</code> kernel into PagedAttention blocks.</div>'}
+ return 'O'+i+' = '+r0.p.map((w,j)=>f(w)+'·V'+j).join(' + ')+'<br>O'+i+'[0] = '+r0.p.map((w,j)=>f(w)+'·'+pm(+f(M.V[j][0]))).join(' + ')+' = '+f(r0.o[0])}
+function fullO(L){const p=R[L].p;return cols(D).map(cc=>'O'+L+'['+cc+'] = '+p.map((w,j)=>f(w)+'·'+pm(+f(M.V[j][cc]))).join(' + ')+' = '+f(R[L].o[cc])).join('<br>')+'<br><b>O'+L+' = '+vecs(R[L].o)+'</b>'}
+
+const pickR=(t,k)=>R.slice(0,t).map(r0=>r0[k]);
+function resid1(t,fn){const L=t-1,rr=R[L];
+ return '<div class="rowflex">'+mtab('Output projection weight W_O ('+D+'×'+D+')',WO,null,wt)+'</div>'+
+ '<div class="rowflex">'+mtab('Layer input x',X.slice(0,t),lab('x',t),fn)+op('+')+mtab('Projected attention output O·W_O',pickR(t,'d'),null,fn)+op('=')+mtab('Hidden state after attention h',pickR(t,'h'),lab('h',t),fn)+'</div>'+
+ '<div class="note">(O'+L+'·W_O)[0] = '+rr.o.map((v,k)=>pm(+f(v))+'·'+pm(WO[k][0])).join(' + ')+' = '+f(rr.d[0])+'<br>h'+L+'[0] = x'+L+'[0] + (O'+L+'·W_O)[0] = '+pm(X[L][0])+' + '+pm(+f(rr.d[0]))+' = '+f(rr.h[0])+'</div>'}
+function fullR1(L){const rr=R[L];return cols(D).map(cc=>'(O'+L+'·W_O)['+cc+'] = '+rr.o.map((v,k)=>pm(+f(v))+'·'+pm(WO[k][cc])).join(' + ')+' = '+f(rr.d[cc])).join('<br>')+'<br><br>'+
+ cols(D).map(cc=>'h'+L+'['+cc+'] = '+pm(X[L][cc])+' + '+pm(+f(rr.d[cc]))+' = '+f(rr.h[cc])).join('<br>')+'<br><b>h'+L+' = '+vecs(rr.h)+'</b>'}
+
+function mlp(t,fn){const L=t-1,rr=R[L];
+ return '<div class="rowflex">'+mtab('Gate projection weight W_gate ('+D+'×'+DFF+')',WG,null,wt)+mtab('Up projection weight W_up ('+D+'×'+DFF+')',WU,null,wt)+mtab('Down projection weight W_down ('+DFF+'×'+D+')',WD,null,wt)+'</div>'+
+ '<div class="rowflex">'+mtab('Gate g = m·W_gate ('+t+'×'+DFF+')',pickR(t,'g'),lab('g',t),fn)+mtab('Up u = m·W_up ('+t+'×'+DFF+')',pickR(t,'u'),lab('u',t),fn)+'</div>'+
+ '<div class="rowflex">'+mtab('SiLU(g) ('+t+'×'+DFF+')',pickR(t,'sg'),lab('σ',t),fn)+op('⊙ u =')+mtab('SiLU(g) ⊙ u ('+t+'×'+DFF+')',pickR(t,'sw'),lab('s',t),fn)+'</div>'+
+ '<div class="rowflex">'+mtab('MLP output = (SiLU(g) ⊙ u)·W_down ('+t+'×'+D+')',pickR(t,'dn'),lab('y',t),fn)+'</div>'+
+ '<div class="note">g'+L+'[0] = Σ_k m'+L+'[k]·W_gate[k][0] = '+rr.m.map((v,k)=>pm(+f(v))+'·'+pm(WG[k][0])).join(' + ')+' = '+f(rr.g[0])+
+ '<br>u'+L+'[0] = Σ_k m'+L+'[k]·W_up[k][0] = '+rr.m.map((v,k)=>pm(+f(v))+'·'+pm(WU[k][0])).join(' + ')+' = '+f(rr.u[0])+
+ '<br>SiLU(g'+L+'[0]) = g / (1 + e^(−g)) = '+pm(+f(rr.g[0]))+' / (1 + e^('+fi(-rr.g[0])+')) = '+f(rr.sg[0])+
+ '<br>s'+L+'[0] = SiLU(g'+L+'[0]) · u'+L+'[0] = '+pm(+f(rr.sg[0]))+' · '+pm(+f(rr.u[0]))+' = '+f(rr.sw[0])+
+ '<br>y'+L+'[0] = Σ_k s'+L+'[k]·W_down[k][0] = '+rr.sw.map((v,k)=>pm(+f(v))+'·'+pm(WD[k][0])).join(' + ')+' = '+f(rr.dn[0])+'</div>'}
+function fullMLP(L){const rr=R[L];
+ return cols(DFF).map(j=>'g'+L+'['+j+'] = '+rr.m.map((v,k)=>pm(+f(v))+'·'+pm(WG[k][j])).join(' + ')+' = '+f(rr.g[j])).join('<br>')+'<br><b>g'+L+' = '+vecs(rr.g)+'</b><br><br>'+
+ cols(DFF).map(j=>'u'+L+'['+j+'] = '+rr.m.map((v,k)=>pm(+f(v))+'·'+pm(WU[k][j])).join(' + ')+' = '+f(rr.u[j])).join('<br>')+'<br><b>u'+L+' = '+vecs(rr.u)+'</b><br><br>'+
+ cols(DFF).map(j=>'s'+L+'['+j+'] = SiLU('+f(rr.g[j])+') · '+pm(+f(rr.u[j]))+' = '+pm(+f(rr.sg[j]))+' · '+pm(+f(rr.u[j]))+' = '+f(rr.sw[j])).join('<br>')+'<br><b>s'+L+' = '+vecs(rr.sw)+'</b><br><br>'+
+ cols(D).map(j=>'y'+L+'['+j+'] = '+rr.sw.map((v,k)=>pm(+f(v))+'·'+pm(WD[k][j])).join(' + ')+' = '+f(rr.dn[j])).join('<br>')+'<br><b>y'+L+' = '+vecs(rr.dn)+'</b>'}
+
+function resid2(t,fn){const L=t-1,rr=R[L];
+ return '<div class="rowflex">'+mtab('Hidden state after attention h',pickR(t,'h'),lab('h',t),fn)+op('+')+mtab('MLP output y',pickR(t,'dn'),null,fn)+op('=')+mtab('Layer output x⁽²⁾ (input of layer 2)',pickR(t,'xn'),lab('x⁽²⁾',t),fn)+'</div>'+
+ '<div class="note">x⁽²⁾'+L+'[0] = h'+L+'[0] + y'+L+'[0] = '+pm(+f(rr.h[0]))+' + '+pm(+f(rr.dn[0]))+' = '+f(rr.xn[0])+'</div>'}
+function fullR2(L){const rr=R[L];return cols(D).map(j=>'x⁽²⁾'+L+'['+j+'] = '+pm(+f(rr.h[j]))+' + '+pm(+f(rr.dn[j]))+' = '+f(rr.xn[j])).join('<br>')+'<br><b>x⁽²⁾'+L+' = '+vecs(rr.xn)+'</b>'}
+
 function cum(t,g){let s=0;for(let k=1;k<=t;k++)s+=g(k);return s}
+function build(t,kv){
+ const L=t-1,old=i=>i===L?'new':'redo',only=i=>i===L?'new':'skip';
+ const st=kv?only:old,kvc=kv?(i=>i===L?'new':'cache'):old;
+ const Pfn=kv?((i,j)=>j>i?'mask':(i===L?'new':'skip')):((i,j)=>j>i?'mask':old(i));
+ const rows=kv?' (new token only)':' (all '+t+' rows recomputed)';
+ const n1=normBlock(t,st,X,A,G1,'x','a','γ₁','input_layernorm');
+ const n2=normBlock(t,st,R.map(r0=>r0.h),R.map(r0=>r0.m),G2,'h','m','γ₂','post_attention_layernorm');
+ let h=(kv?sec(0,'Embedding lookup: only the new id '+IDS[L]):sec(0,'Embedding lookup: x = emb[ids] (all '+t+' ids looked up again)'))+emb(t,st)+'</div>'+
+ sec(1,'Input RMSNorm: a = RMSNorm(x; γ₁)'+rows)+n1.body+det('s1','Show all '+D+' columns of a'+L,n1.full)+'</div>'+
+ sec(2,'Query, key and value projections: Q = a·W_Q, K = a·W_K, V = a·W_V'+(kv?' (new token only; old keys and values come from the KV cache)':rows))+qkv(t,st,kvc)+det('s2','Show all '+D+' columns of Q'+L+', K'+L+', V'+L,fullQKV(L))+'</div>';
+ if(kv)h+=sec('2b','Write to KV cache: append k'+L+' and v'+L+' as row '+L)+cacheW(t)+'</div>';
+ h+=sec(3,'Attention scores and attention weights: S = Q·Kᵀ/√'+D+' + causal mask, P = softmax(S)'+(kv?' (one query against all '+t+' cached keys)':' ('+t+'×'+t+')'))+pgrid(t,Pfn)+'<div class="note">'+sline(L)+'</div>'+det('s3','Show every dot product q'+L+'·k_j in full',fullS(L))+'</div>'+
+ sec(4,'Weighted sum of values: attention output O = P·V'+rows)+'<div class="rowflex">'+mtab('Attention output O = P·V ('+t+'×'+D+')',pickR(t,'o'),lab('o',t),st)+'</div><div class="note">'+oline(L)+'</div>'+det('s4','Show all '+D+' columns of O'+L,fullO(L))+'</div>'+
+ sec(5,'Output projection and first residual connection: h = x + O·W_O')+resid1(t,st)+det('s5','Show all '+D+' columns of O'+L+'·W_O and h'+L,fullR1(L))+'</div>'+
+ sec(6,'Post-attention RMSNorm: m = RMSNorm(h; γ₂)'+rows)+n2.body+det('s6','Show all '+D+' columns of m'+L,n2.full)+'</div>'+
+ sec(7,'MLP (SwiGLU): y = (SiLU(m·W_gate) ⊙ (m·W_up))·W_down'+rows)+mlp(t,st)+det('s7','Show all columns of g'+L+', u'+L+', s'+L+' and y'+L,fullMLP(L))+'</div>'+
+ sec(8,'Second residual connection: x⁽²⁾ = h + y (output of layer 1)')+resid2(t,st)+det('s8','Show all '+D+' columns of x⁽²⁾'+L,fullR2(L))+
+ (kv?'<div class="note" style="font-family:var(--font-sans)">✓ Every number of row '+L+' is identical to the no-cache version above</div>':'')+'</div>';
+ h+=kv?'<div class="stat">This step: <b>'+t+'</b> dot products, <b>1</b> row through RMSNorm, Q/K/V projections and the MLP. Cumulative dot products <b>'+cum(t,k=>k)+'</b>. The cache holds <b>'+t+'</b> key/value pairs.</div>'
+      :'<div class="stat">This step: <b>'+(t*(t+1)/2)+'</b> dot products, <b>'+t+'</b> rows through RMSNorm, Q/K/V projections and the MLP. Cumulative dot products <b>'+cum(t,k=>k*(k+1)/2)+'</b>, cumulative rows <b>'+cum(t,k=>k)+'</b>.</div>';
+ return h}
 function render(t){
- document.getElementById('tv').textContent=t;const L=t-1,old=i=>i===L?'new':'redo',only=i=>i===L?'new':'skip';
- const Ofn=fn=>'<div class="rowflex">'+mtab('Attention output O = P·V ('+t+'×'+D+')',R.slice(0,t).map(r0=>r0.o),lab('o',t),fn)+'</div>';
- let a=sec(0,'Embedding lookup: x = emb[ids] (all '+t+' ids looked up again)')+emb(t,old)+'</div>'+
- sec(1,'Query, key and value projections: Q = x·W_Q, K = x·W_K, V = x·W_V (all '+t+' rows)')+qkv(t,old,old)+det('s1','Show all '+D+' columns of Q'+L+', K'+L+', V'+L,full1(L))+'</div>'+
- sec(2,'Attention scores and attention weights: S = Q·Kᵀ/√'+D+' + causal mask, P = softmax(S) ('+t+'×'+t+')')+pgrid(t,(i,j)=>j>i?'mask':old(i))+
- '<div class="note">'+sline(L)+'</div>'+det('s2','Show every dot product q'+L+'·k_j in full',full2(L))+'</div>'+
- sec(3,'Weighted sum of values: attention output O = P·V (all '+t+' rows computed, only O'+L+' is used)')+Ofn(old)+'<div class="note">'+oline(L)+'</div>'+det('s3','Show all '+D+' columns of O'+L,full3(L))+'</div>'+
- sec(4,'Output projection and residual connection: x\' = x + O·W_O')+resid(t,old)+det('s4','Show all '+D+' columns of O'+L+'·W_O and x\''+L,full4(L))+'</div>'+
- '<div class="stat">Dot products this step <b>'+(t*(t+1)/2)+'</b>, cumulative <b>'+cum(t,k=>k*(k+1)/2)+'</b>; projections this step <b>'+(3*t)+'</b>, cumulative <b>'+cum(t,k=>3*k)+'</b></div>';
- let b=sec(0,'Embedding lookup: only the new id '+IDS[L])+emb(t,only)+'</div>'+
- sec(1,'Query, key and value projections for the new token only; old keys and values are read from the KV cache')+qkv(t,only,i=>i===L?'new':'cache')+det('s1','Show all '+D+' columns of Q'+L+', K'+L+', V'+L,full1(L))+'</div>'+
- sec('1b','Write to KV cache: append k'+L+' and v'+L+' as row '+L)+cacheW(t)+'</div>'+
- sec(2,'Attention scores and attention weights: one query against all '+t+' keys read from the KV cache gives one row of P')+pgrid(t,(i,j)=>j>i?'mask':(i===L?'new':'skip'))+
- '<div class="note">'+sline(L)+'</div>'+det('s2','Show every dot product q'+L+'·k_j in full',full2(L))+'</div>'+
- sec(3,'Weighted sum of values: attention output O'+L+' only')+Ofn(only)+'<div class="note">'+oline(L)+'</div>'+det('s3','Show all '+D+' columns of O'+L,full3(L))+'</div>'+
- sec(4,'Output projection and residual connection: x\' = x + O·W_O')+resid(t,only)+det('s4','Show all '+D+' columns of O'+L+'·W_O and x\''+L,full4(L))+
- '<div class="note" style="font-family:var(--font-sans)">✓ Row '+L+' is identical to the no-cache version above</div></div>'+
- '<div class="stat">Dot products this step <b>'+t+'</b>, cumulative <b>'+cum(t,k=>k)+'</b>; projections this step <b>3</b>, cumulative <b>'+(3*t)+'</b>; cache holds <b>'+t+'</b> K/V pairs ('+t+'×'+D+' each)</div>';
- document.getElementById('a').innerHTML=a;document.getElementById('b').innerHTML=b;
+ document.getElementById('tv').textContent=t;
+ document.getElementById('a').innerHTML=build(t,false);document.getElementById('b').innerHTML=build(t,true);
  document.querySelectorAll('details').forEach(d=>d.addEventListener('toggle',()=>{const k=d.dataset.k;if(d.open)OPEN.add(k);else OPEN.delete(k);
   document.querySelectorAll('details[data-k="'+k+'"]').forEach(o=>{if(o!==d&&o.open!==d.open)o.open=d.open})}))}
 const sl=document.getElementById('sl');sl.oninput=()=>render(+sl.value);
