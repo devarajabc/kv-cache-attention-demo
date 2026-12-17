@@ -46,6 +46,20 @@ button{font:inherit;font-size:14px;padding:6px 14px;border-radius:8px;border:0.5
 details{margin-top:8px}
 summary{cursor:pointer;font-size:12.5px;color:var(--text-primary);user-select:none}
 details .note{padding-left:14px;border-left:2px solid var(--border)}
+
+.dn rect,.dn circle{fill:var(--f);stroke:var(--s);stroke-width:1}
+.dn text{fill:var(--t);font-size:15px;font-weight:500;text-anchor:middle;dominant-baseline:central}
+.dn text.t2{fill:var(--t2);font-size:13px;font-weight:400}
+.d-gray{--f:#EFEFEF;--s:#5E5E5E;--t:#2C2C2C;--t2:#5E5E5E}.d-blue{--f:#E6F1FB;--s:#185FA5;--t:#0C447C;--t2:#185FA5}
+.d-purple{--f:#EEEDFE;--s:#534AB7;--t:#3C3489;--t2:#534AB7}.d-teal{--f:#E1F5EE;--s:#0F6E56;--t:#085041;--t2:#0F6E56}
+.d-amber{--f:#FAEEDA;--s:#854F0B;--t:#633806;--t2:#854F0B}.d-green{--f:#EAF3DE;--s:#3B6D11;--t:#27500A;--t2:#3B6D11}
+.d-coral{--f:#FAECE7;--s:#993C1D;--t:#712B13;--t2:#993C1D}
+@media (prefers-color-scheme:dark){.d-gray{--f:#444444;--s:#B3B3B3;--t:#EFEFEF;--t2:#D1D1D1}.d-blue{--f:#0C447C;--s:#85B7EB;--t:#E6F1FB;--t2:#B5D4F4}
+.d-purple{--f:#3C3489;--s:#AFA9EC;--t:#EEEDFE;--t2:#CECBF6}.d-teal{--f:#085041;--s:#5DCAA5;--t:#E1F5EE;--t2:#9FE1CB}
+.d-amber{--f:#633806;--s:#EF9F27;--t:#FAEEDA;--t2:#FAC775}.d-green{--f:#27500A;--s:#97C459;--t:#EAF3DE;--t2:#C0DD97}
+.d-coral{--f:#712B13;--s:#F0997B;--t:#FAECE7;--t2:#F5C4B3}}
+.ln{stroke:var(--text-muted);stroke-width:1.5;fill:none}
+.lb{fill:var(--text-secondary);font-size:13px}
 </style>
 </head>
 <body>
@@ -63,6 +77,26 @@ x⁽²⁾ = h + (SiLU(m·W_gate) ⊙ (m·W_up)) · W_down       SwiGLU MLP + res
 <div><b>Root mean square normalization:</b> <code>RMSNorm(v; γ)[i] = v[i] / √(mean(v²) + ε) · γ[i]</code>, ε = 1e-5. <b>SiLU:</b> <code>SiLU(z) = z · sigmoid(z) = z / (1 + e^(−z))</code>. ⊙ is element-wise multiplication.</div>
 <div>x⁽²⁾ is the input of layer 2, which repeats the same steps with its own weights and its own KV cache. After the last layer: <code>logits = lm_head(RMSNorm(x)[last token])</code> (not shown).</div>
 <div><b>Left out on purpose:</b> rotary position embedding (RoPE, applied to Q and K in Llama right after the projections), multiple heads and grouped-query attention, and the layers after layer 1. Like Llama, no projection has a bias.</div>
+</div>
+<div class="formula">
+<div><b>One decode step, end to end</b> (example: the sequence so far is "Never Gonna give", and the model produces "you")</div>
+<svg viewBox="0 0 900 1030" style="width:100%;max-width:760px;display:block;margin:8px auto 4px" role="img">
+<title>One decode step through a decoder-only Transformer with a KV cache</title>
+<desc>The token id sampled in the previous step is looked up in the embedding table, passes through L decoder layers (RMSNorm, query/key/value projections, attention reading the per-layer KV cache, output projection, residual add, RMSNorm and MLP, residual add), then the final RMSNorm, LM head and sampler produce the new token id, which becomes the input of the next decode step.</desc>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--text-muted)"/></marker></defs>
+<rect x="50" y="195" width="470" height="565" rx="14" fill="none" stroke="var(--text-muted)" stroke-dasharray="6 5"/>
+<text class="lb" x="318" y="214">× L layers</text><text class="lb" x="318" y="231">(each layer has its own weights)</text>
+<text class="lb" transform="translate(84 384) rotate(-90)" text-anchor="middle">residual stream</text>
+<text class="lb" transform="translate(868 515) rotate(90)" text-anchor="middle">input of the next decode step</text>
+<path class="ln" d="M300 70V98" marker-end="url(#ah)"/><path class="ln" d="M300 150V248" marker-end="url(#ah)"/><path class="ln" d="M300 296V316" marker-end="url(#ah)"/><path class="ln" d="M300 364V390" marker-end="url(#ah)"/><path class="ln" d="M300 452V472" marker-end="url(#ah)"/><path class="ln" d="M300 520V542" marker-end="url(#ah)"/><path class="ln" d="M300 576V608" marker-end="url(#ah)"/><path class="ln" d="M300 670V698" marker-end="url(#ah)"/><path class="ln" d="M300 732V798" marker-end="url(#ah)"/><path class="ln" d="M300 850V878" marker-end="url(#ah)"/><path class="ln" d="M300 930V958" marker-end="url(#ah)"/><path class="ln" d="M300 222H100V560H282" marker-end="url(#ah)"/><path class="ln" d="M300 590H100V716H282" marker-end="url(#ah)"/><path class="ln" d="M430 341H578" marker-end="url(#ah)"/><path class="ln" d="M580 422H432" marker-end="url(#ah)"/><path class="ln" d="M460 985H850V45H462" marker-end="url(#ah)"/>
+<circle cx="300" cy="222" r="3" fill="var(--text-muted)"/><circle cx="300" cy="590" r="3" fill="var(--text-muted)"/>
+<text class="lb" x="312" y="382">Q</text>
+<text class="lb" x="505" y="332" text-anchor="middle">write K, V</text>
+<text class="lb" x="505" y="442" text-anchor="middle">read all K, V</text>
+<text class="lb" x="312" y="780">output of layer L</text>
+<g class="dn d-gray"><rect x="140" y="20" width="320" height="50" rx="8"/><text x="300.0" y="45.0">Token id sampled in the previous step</text></g><g class="dn d-blue"><rect x="140" y="100" width="320" height="50" rx="8"/><text x="300.0" y="125.0">Embedding lookup → x⁽¹⁾</text></g><g class="dn d-purple"><rect x="170" y="250" width="260" height="46" rx="8"/><text x="300.0" y="273.0">RMSNorm</text></g><g class="dn d-purple"><rect x="170" y="318" width="260" height="46" rx="8"/><text x="300.0" y="341.0">Projections W_Q, W_K, W_V</text></g><g class="dn d-teal"><rect x="170" y="392" width="260" height="60" rx="8"/><text x="300.0" y="412.0">Attention</text><text class="t2" x="300.0" y="433.0">softmax(Q·Kᵀ/√d_k)·V</text></g><g class="dn d-purple"><rect x="170" y="474" width="260" height="46" rx="8"/><text x="300.0" y="497.0">Output projection W_O</text></g><g class="dn d-gray"><circle cx="300" cy="560" r="16"/><text x="300" y="560">+</text></g><g class="dn d-amber"><rect x="170" y="610" width="260" height="60" rx="8"/><text x="300.0" y="630.0">RMSNorm → MLP</text><text class="t2" x="300.0" y="651.0">(SwiGLU in Llama)</text></g><g class="dn d-gray"><circle cx="300" cy="716" r="16"/><text x="300" y="716">+</text></g><g class="dn d-green"><rect x="140" y="800" width="320" height="50" rx="8"/><text x="300.0" y="825.0">Final RMSNorm → LM head</text></g><g class="dn d-green"><rect x="140" y="880" width="320" height="50" rx="8"/><text x="300.0" y="905.0">Logits → Sampler</text></g><g class="dn d-gray"><rect x="140" y="960" width="320" height="50" rx="8"/><text x="300.0" y="985.0">New token id ("you")</text></g><g class="dn d-coral"><rect x="580" y="300" width="250" height="130" rx="8"/><text x="705" y="332">KV cache (this layer)</text><text class="t2" x="705" y="362">K, V of Never, Gonna, give, …</text><text class="t2" x="705" y="386">append-only, one per layer</text></g>
+</svg>
+<div>Attention never outputs a token: it only adds information from earlier tokens to the hidden state of the current position. The only place a vector becomes a token is the LM head and sampler at the end. Earlier tokens are never recomputed: their keys and values stay in each layer's KV cache unchanged. Prefill follows the same path with all prompt tokens at once. The step-by-step panels below show one pass through the dashed box, for layer 1.</div>
 </div>
 <div style="display:flex;align-items:center;gap:12px;margin:0.5rem 0 0.75rem">
 <button id="play">Play</button>
