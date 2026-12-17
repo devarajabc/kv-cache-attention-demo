@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attention decode: with vs. without KV cache</title>
+<style>
+:root{--text-primary:#1f1f1f;--text-secondary:#5e5e5e;--text-muted:#878787;--border:rgba(0,0,0,.12);--bg-neutral:#efefef;--page:#ffffff;
+--new-bg:#FAEEDA;--new-fg:#633806;--new-bd:#BA7517;--redo-bg:#FAECE7;--redo-fg:#712B13;--redo-bd:#D85A30;--cache-bg:#E1F5EE;--cache-fg:#085041;--cache-bd:#1D9E75;
+--font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--text-primary:#ececec;--text-secondary:#b3b3b3;--text-muted:#878787;--border:rgba(255,255,255,.14);--bg-neutral:#2c2c2c;--page:#191919;
+--new-bg:#633806;--new-fg:#FAEEDA;--new-bd:#EF9F27;--redo-bg:#712B13;--redo-fg:#FAECE7;--redo-bd:#F0997B;--cache-bg:#085041;--cache-fg:#E1F5EE;--cache-bd:#5DCAA5}}
+body{margin:0;background:var(--page);color:var(--text-primary);font-family:var(--font-sans)}
+main{max-width:900px;margin:0 auto;padding:24px 20px 48px}
+h1{font-size:22px;font-weight:500;margin:0 0 6px}
+.lead{font-size:14px;color:var(--text-secondary);line-height:1.6;margin:0 0 16px}
+button{font:inherit;font-size:14px;padding:6px 14px;border-radius:8px;border:0.5px solid var(--text-muted);background:transparent;color:var(--text-primary);cursor:pointer}
+.cell{min-width:30px;height:22px;padding:0 3px;border-radius:4px;font-size:11px;display:flex;align-items:center;justify-content:center;font-family:var(--font-mono);border:0.5px solid var(--border);box-sizing:border-box}
+.new{background:var(--new-bg);color:var(--new-fg);border-color:var(--new-bd)}
+.redo{background:var(--redo-bg);color:var(--redo-fg);border-color:var(--redo-bd)}
+.cache{background:var(--cache-bg);color:var(--cache-fg);border-color:var(--cache-bd)}
+.mask{background:var(--bg-neutral);color:var(--text-muted)}
+.skip{background:transparent;color:var(--text-muted);border-style:dashed}
+.w{background:var(--bg-neutral);color:var(--text-primary)}
+.col{display:flex;flex-direction:column;gap:3px;align-items:center}
+.ch{font-size:12px;color:var(--text-secondary);height:16px;white-space:nowrap}
+.panel{border:0.5px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:12px}
+.pt{font-size:15px;font-weight:500;margin-bottom:10px}
+.sec{margin-bottom:14px}
+.sh{font-size:13px;font-weight:500;margin-bottom:6px}
+.note{font-size:12px;color:var(--text-secondary);font-family:var(--font-mono);line-height:1.7;margin-top:6px}
+.sg{display:grid;gap:3px}
+.rr{display:flex;gap:6px;align-items:center;margin-bottom:3px;font-size:12px;color:var(--text-secondary);flex-wrap:wrap}
+.op{font-size:14px;color:var(--text-secondary);align-self:center}
+.stat{font-size:13px;color:var(--text-secondary)}
+.stat b{font-weight:500;color:var(--text-primary)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--text-secondary);margin-bottom:12px}
+.legend span{display:flex;gap:6px;align-items:center}
+.legend .cell{min-width:16px;height:14px}
+</style>
+</head>
+<body>
+<main>
+<h1>Attention decode: with vs. without KV cache</h1>
+<p class="lead">A toy single-layer, single-head attention (vocab = 10, d_model = 4, d_k = 2). Drag the slider to grow the sequence from 1 to 7 tokens and compare every step: embedding lookup, Q/K/V projection, scores, softmax, P·V, output projection and residual add. All numbers are computed live.</p>
+<div style="display:flex;align-items:center;gap:12px;margin:0.5rem 0 0.75rem">
+<button id="play">Play</button>
+<span style="font-size:14px;color:var(--text-secondary)">Sequence length t</span>
+<input type="range" id="sl" min="1" max="7" step="1" value="3" style="flex:1">
+<span id="tv" style="font-size:16px;font-weight:500;min-width:20px">3</span>
+</div>
+<div class="legend">
+<span><span class="cell w"></span>Model weight (fixed)</span>
+<span><span class="cell new"></span>New token, computed this step</span>
+<span><span class="cell redo"></span>Old token, recomputed</span>
+<span><span class="cell cache"></span>Read from KV cache</span>
+<span><span class="cell skip"></span>Not needed</span>
+<span><span class="cell mask"></span>Masked</span>
+</div>
+<div class="panel"><div class="pt">Without KV cache: rerun all t tokens every step</div><div id="a"></div></div>
+<div class="panel"><div class="pt">With KV cache: run only the new token every step</div><div id="b"></div></div>
+</main>
+<script>
+const E=[[0,0,1,1],[1,1,1,1],[0,1,2,0],[1,0,1,0],[2,1,1,0],[2,0,0,1],[1,0,0,2],[0,2,0,2],[1,2,0,1],[0,1,1,2]];
+const IDS=[3,7,1,5,2,8,4];
+const X=IDS.map(i=>E[i]);
+const W={Q:[[1,0],[0,1],[1,0],[0,1]],K:[[0,1],[1,0],[0,1],[1,0]],V:[[1,0],[0,1],[0,0],[1,1]]};
+const WO=[[0.5,0,0.5,0],[0,0.5,0,0.5]];
+const mm=(a,B)=>B[0].map((_,j)=>a.reduce((s,v,k)=>s+v*B[k][j],0));
+const M={Q:X.map(r=>mm(r,W.Q)),K:X.map(r=>mm(r,W.K)),V:X.map(r=>mm(r,W.V))};
+const f=v=>{let s=(Math.round(v*100)/100).toFixed(2);return s==='-0.00'?'0.00':s};
+const fi=v=>{v=Math.round(v*100)/100;return Number.isInteger(v)?String(v):v.toFixed(2)};
+const vec=a=>'['+a.map(fi).join(', ')+']';
+function row(i){const Q=M.Q,K=M.K,V=M.V,s=[];for(let j=0;j<=i;j++)s.push((Q[i][0]*K[j][0]+Q[i][1]*K[j][1])/Math.SQRT2);
+ const m=Math.max(...s),e=s.map(x=>Math.exp(x-m)),z=e.reduce((a,b)=>a+b,0),p=e.map(x=>x/z);
+ const o=[0,0];p.forEach((w,j)=>{o[0]+=w*V[j][0];o[1]+=w*V[j][1]});
+ const d=mm(o,WO),xn=X[i].map((v,k)=>v+d[k]);return {s,p,o,d,xn}}
+const R=X.map((_,i)=>row(i));
+const c=(cls,txt)=>'<div class="cell '+cls+'">'+txt+'</div>';
+function mtab(title,A,rl,clsFn,cw){cw=cw||34;const n=A[0].length;
+ let h='<div class="col"><div class="ch">'+title+'</div><div class="sg" style="grid-template-columns:'+(rl?'22px ':'')+'repeat('+n+','+cw+'px)">';
+ A.forEach((r,i)=>{if(rl)h+='<div class="ch">'+rl[i]+'</div>';const k=clsFn(i);r.forEach(v=>h+=c(k,k==='skip'?'':fi(v)))});return h+'</div></div>'}
+function emb(t,fn){let h='<div class="note" style="margin:0 0 6px">ids = ['+IDS.slice(0,t).join(', ')+']</div><div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">';
+ h+='<div class="col"><div class="ch">emb table (10×4, weight)</div>';
+ for(let v=0;v<10;v++){let k='w';for(let i=0;i<t;i++)if(IDS[i]===v){const z=fn(i);if(z!=='skip')k=z}h+=c(k,'id '+v+' '+vec(E[v]))}
+ h+='</div>'+mtab('x = emb[ids] ('+t+'×4)',X.slice(0,t),[...Array(t).keys()].map(i=>'x'+i),fn,30);return h+'</div>'}
+function expand(n,i){const x=X[i],Wm=W[n];
+ return n+i+' = x'+i+'·W_'+n+' = ['+[0,1].map(j=>x.map((v,k)=>v+'·'+Wm[k][j]).join('+')).join(', ')+'] = '+vec(M[n][i])}
+function qkv(t,qf,kvf){let h='<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start">';
+ [['Q',qf],['K',kvf],['V',kvf]].forEach(([n,fn])=>{h+='<div style="display:flex;gap:6px;align-items:flex-start">'+
+  mtab('W_'+n+' (4×2)',W[n],null,()=>'w',26)+'<div class="op" style="margin-top:40px">→</div>'+
+  mtab(n+' ('+t+'×2)',M[n].slice(0,t),[...Array(t).keys()].map(i=>n.toLowerCase()+i),fn,34)+'</div>'});
+ const L=t-1;return h+'</div><div class="note">'+['Q','K','V'].map(n=>expand(n,L)).join('<br>')+'</div>'}
+function pgrid(t,fn){let h='<div class="sg" style="grid-template-columns:24px repeat('+t+',44px)"><div></div>';
+ for(let j=0;j<t;j++)h+='<div class="ch" style="text-align:center">k'+j+'</div>';
+ for(let i=0;i<t;i++){h+='<div class="ch">q'+i+'</div>';for(let j=0;j<t;j++){const k=fn(i,j);h+=c(k,k==='mask'||k==='skip'?'':f(R[i].p[j]))}}return h+'</div>'}
+function sline(i){const Q=M.Q,K=M.K;return R[i].s.map((v,j)=>'q'+i+'·k'+j+'/√2 = ('+Q[i][0]+'·'+K[j][0]+'+'+Q[i][1]+'·'+K[j][1]+')/√2 = '+f(v)).join('<br>')}
+function oline(i){const r=R[i],V=M.V;
+ return 'O'+i+' = '+r.p.map((w,j)=>f(w)+'·V'+j).join(' + ')+'<br>&nbsp;&nbsp;&nbsp;= '+r.p.map((w,j)=>f(w)+'·'+vec(V[j])).join(' + ')+' = <b>'+vec(r.o)+'</b>'}
+function resid(rows,cls){let h='<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start;margin-bottom:6px">'+mtab('W_O (2×4)',WO,null,()=>'w',30)+'</div>';
+ rows.forEach(i=>{const r=R[i];const k=cls(i);
+ h+='<div class="rr"><span style="min-width:22px">t'+i+'</span>'+c(k,'x'+i+' '+vec(X[i]))+'+'+c(k,'O'+i+'·W_O '+vec(r.d))+'='+c(k,'x\''+i+' '+vec(r.xn))+'</div>'});return h}
+function cum(t,g){let s=0;for(let k=1;k<=t;k++)s+=g(k);return s}
+function render(t){
+ document.getElementById('tv').textContent=t;const L=t-1,old=i=>i===L?'new':'redo';
+ const pRow=R[L].p.map(f).join(', ');
+ let a='<div class="sec"><div class="sh">0. Lookup: x = emb[ids] (all '+t+' ids looked up again)</div>'+emb(t,old)+'</div>'+
+ '<div class="sec"><div class="sh">1. Q = x·W_Q, K = x·W_K, V = x·W_V (all '+t+' rows)</div>'+qkv(t,old,old)+'</div>'+
+ '<div class="sec"><div class="sh">2. S = Q·Kᵀ/√2 + mask, row-wise softmax gives P ('+t+'×'+t+')</div>'+pgrid(t,(i,j)=>j>i?'mask':old(i))+
+ '<div class="note">'+sline(L)+'<br>softmax → P'+L+' = ['+pRow+']</div></div>'+
+ '<div class="sec"><div class="sh">3. O = P·V (all '+t+' rows computed, only O'+L+' is used)</div><div class="note">'+oline(L)+'</div></div>'+
+ '<div class="sec"><div class="sh">4. x\' = x + O·W_O (residual; x\' goes to the next layer)</div>'+resid([...Array(t).keys()],old)+'</div>'+
+ '<div class="stat">Dot products this step <b>'+(t*(t+1)/2)+'</b>, cumulative <b>'+cum(t,k=>k*(k+1)/2)+'</b>; projections this step <b>'+(3*t)+'</b>, cumulative <b>'+cum(t,k=>3*k)+'</b></div>';
+ let b='<div class="sec"><div class="sh">0. Lookup: only the new id '+IDS[L]+'</div>'+emb(t,i=>i===L?'new':'skip')+'</div>'+
+ '<div class="sec"><div class="sh">1. Compute Q, K, V for the new token only; old K, V are read from the cache</div>'+qkv(t,i=>i===L?'new':'skip',i=>i===L?'new':'cache')+'</div>'+
+ '<div class="sec"><div class="sh">2. One Q dotted with '+t+' Ks; softmax gives one row of P</div>'+pgrid(t,(i,j)=>j>i?'mask':(i===L?'new':'skip'))+
+ '<div class="note">'+sline(L)+'<br>softmax → P'+L+' = ['+pRow+']</div></div>'+
+ '<div class="sec"><div class="sh">3. O = P·V (only O'+L+')</div><div class="note">'+oline(L)+'</div></div>'+
+ '<div class="sec"><div class="sh">4. x\' = x + O·W_O (residual; x\' goes to the next layer)</div>'+resid([L],()=>'new')+
+ '<div class="note" style="font-family:var(--font-sans)">✓ Identical to row t'+L+' of the no-cache version above</div></div>'+
+ '<div class="stat">Dot products this step <b>'+t+'</b>, cumulative <b>'+cum(t,k=>k)+'</b>; projections this step <b>3</b>, cumulative <b>'+(3*t)+'</b>; cache holds <b>'+t+'</b> K/V pairs</div>';
+ document.getElementById('a').innerHTML=a;document.getElementById('b').innerHTML=b}
+const sl=document.getElementById('sl');sl.oninput=()=>render(+sl.value);
+let timer=null;const pb=document.getElementById('play');
+pb.onclick=()=>{if(timer){clearInterval(timer);timer=null;pb.textContent='Play';return}
+ pb.textContent='Pause';if(+sl.value>=7){sl.value=1;render(1)}
+ timer=setInterval(()=>{let v=+sl.value+1;if(v>7){clearInterval(timer);timer=null;pb.textContent='Play';return}sl.value=v;render(v)},1600)};
+render(3);
+</script>
+</body>
+</html>
