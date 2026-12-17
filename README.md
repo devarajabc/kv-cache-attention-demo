@@ -1,6 +1,6 @@
 # Attention decode: with vs. without KV cache
 
-An interactive, single-file page that walks through one layer / one head of causal self-attention as the sequence grows from 1 to 7 tokens, comparing decoding without a KV cache and with one.
+An interactive, single-file page that walks through one layer / one head of causal self-attention as the sequence grows from 1 to 10 tokens, comparing decoding without a KV cache and with one.
 
 Each step shows real numbers for:
 
