@@ -60,13 +60,23 @@ details .note{padding-left:14px;border-left:2px solid var(--border)}
 .d-coral{--f:#712B13;--s:#F0997B;--t:#FAECE7;--t2:#F5C4B3}}
 .ln{stroke:var(--text-muted);stroke-width:1.5;fill:none}
 .lb{fill:var(--text-secondary);font-size:13px}
+.toc{border:0.5px solid var(--border);border-radius:12px;padding:12px 16px;margin:0 0 16px;font-size:13px;line-height:1.7}
+.toc a{color:var(--text-primary);text-decoration:none;border-bottom:0.5px solid var(--border)}
+.toc a:hover{border-bottom-color:var(--text-primary)}
+.toc ol{margin:2px 0 0;padding-left:18px}
+.toc .cols{display:flex;gap:40px;flex-wrap:wrap;margin-top:6px}
+.toc .h{font-weight:500}
+.top{font-size:12px;font-weight:400;margin-left:8px;color:var(--text-secondary);text-decoration:none}
+[id]{scroll-margin-top:12px}
+html{scroll-behavior:smooth}
 </style>
 </head>
 <body>
 <main>
 <h1>One Llama decoder layer: with vs. without KV cache</h1>
 <p class="lead">A toy version of one Llama-style decoder layer with vocab = 16, model dimension d_model = 10, a single attention head with head dimension d_k = d_v = 10, and MLP intermediate size d_ff = 16. The weights come from a fixed random seed. Drag the slider to grow the sequence from 1 to 10 tokens and compare decoding without and with a KV cache, step by step. All numbers are computed live.</p>
-<div class="formula">
+<nav class="toc" id="toc"><div class="h">Contents</div><ol style="list-style:none;padding-left:0"><li><a href="#formulas">Formulas of one decoder layer</a></li><li><a href="#diagram">One decode step, end to end (diagram)</a></li><li><a href="#controls">Sequence length slider</a></li></ol><div class="cols"><div><div class="h"><a href="#panel-a">Without KV cache</a></div><ol style="list-style:none;padding-left:0"><li><a href="#a-s0">0. Embedding lookup</a></li><li><a href="#a-s1">1. Input RMSNorm</a></li><li><a href="#a-s2">2. Query, key and value projections</a></li><li><a href="#a-s3">3. Attention scores and attention weights</a></li><li><a href="#a-s4">4. Attention output O = P·V</a></li><li><a href="#a-s5">5. Output projection and first residual</a></li><li><a href="#a-s6">6. Post-attention RMSNorm</a></li><li><a href="#a-s7">7. MLP (SwiGLU)</a></li><li><a href="#a-s8">8. Second residual (layer output)</a></li><li><a href="#a-s9">9. Final RMSNorm</a></li><li><a href="#a-s10">10. LM head and next-token choice</a></li></ol></div><div><div class="h"><a href="#panel-b">With KV cache</a></div><ol style="list-style:none;padding-left:0"><li><a href="#b-s0">0. Embedding lookup</a></li><li><a href="#b-s1">1. Input RMSNorm</a></li><li><a href="#b-s2">2. Query, key and value projections</a></li><li><a href="#b-s2b">2b. Write to KV cache</a></li><li><a href="#b-s3">3. Attention scores and attention weights</a></li><li><a href="#b-s4">4. Attention output O = P·V</a></li><li><a href="#b-s5">5. Output projection and first residual</a></li><li><a href="#b-s6">6. Post-attention RMSNorm</a></li><li><a href="#b-s7">7. MLP (SwiGLU)</a></li><li><a href="#b-s8">8. Second residual (layer output)</a></li><li><a href="#b-s9">9. Final RMSNorm</a></li><li><a href="#b-s10">10. LM head and next-token choice</a></li></ol></div></div></nav>
+<div class="formula" id="formulas">
 <div><b>One decoder layer</b> (Llama order, every weight belongs to this layer):</div>
 <div class="eq">a = RMSNorm(x; γ₁)                                   input RMSNorm (input_layernorm)
 Q = a·W_Q,  K = a·W_K,  V = a·W_V                    query, key and value projections
@@ -78,7 +88,7 @@ x⁽²⁾ = h + (SiLU(m·W_gate) ⊙ (m·W_up)) · W_down       SwiGLU MLP + res
 <div>x⁽²⁾ is the input of layer 2, which repeats the same steps with its own weights and its own KV cache. After the last layer: <code>logits = RMSNorm(x; γ_f)[last token] · W_lm</code>, then the sampler picks the next token id. This page has one layer, so steps 9 and 10 apply this to x⁽²⁾.</div>
 <div><b>Left out on purpose:</b> rotary position embedding (RoPE, applied to Q and K in Llama right after the projections), multiple heads and grouped-query attention, and the layers after layer 1 (steps 9 and 10 treat layer 1 as the last layer). Like Llama, no projection has a bias.</div>
 </div>
-<div class="formula">
+<div class="formula" id="diagram">
 <div><b>One decode step, end to end</b> (example: the sequence so far is "Never Gonna give", and the model produces "you")</div>
 <svg viewBox="0 0 900 1030" style="width:100%;max-width:760px;display:block;margin:8px auto 4px" role="img">
 <title>One decode step through a decoder-only Transformer with a KV cache</title>
@@ -98,7 +108,7 @@ x⁽²⁾ = h + (SiLU(m·W_gate) ⊙ (m·W_up)) · W_down       SwiGLU MLP + res
 </svg>
 <div>Attention never outputs a token: it only adds information from earlier tokens to the hidden state of the current position. The only place a vector becomes a token is the LM head and sampler at the end. Earlier tokens are never recomputed: their keys and values stay in each layer's KV cache unchanged. Prefill follows the same path with all prompt tokens at once. The step-by-step panels below show the embedding lookup, one pass through the dashed box (layer 1), and then the final RMSNorm, the LM head and a greedy choice, treating layer 1 as the last layer.</div>
 </div>
-<div style="display:flex;align-items:center;gap:12px;margin:0.5rem 0 0.75rem">
+<div id="controls" style="display:flex;align-items:center;gap:12px;margin:0.5rem 0 0.75rem">
 <button id="play">Play</button>
 <span style="font-size:14px;color:var(--text-secondary)">Sequence length t</span>
 <input type="range" id="sl" min="1" max="10" step="1" value="3" style="flex:1">
@@ -112,8 +122,8 @@ x⁽²⁾ = h + (SiLU(m·W_gate) ⊙ (m·W_up)) · W_down       SwiGLU MLP + res
 <span><span class="cell skip"></span>Not needed</span>
 <span><span class="cell mask"></span>Masked</span>
 </div>
-<div class="panel"><div class="pt">Without KV cache: rerun all t tokens through the layer every step</div><div id="a"></div></div>
-<div class="panel"><div class="pt">With KV cache: run only the new token through the layer every step</div><div id="b"></div></div>
+<div class="panel" id="panel-a"><div class="pt">Without KV cache: rerun all t tokens through the layer every step</div><div id="a"></div></div>
+<div class="panel" id="panel-b"><div class="pt">With KV cache: run only the new token through the layer every step</div><div id="b"></div></div>
 </main>
 <script>
 const D=10,DFF=16,VOCAB=16,TMAX=10,EPS=1e-5;
@@ -173,7 +183,7 @@ const DESC={
 8:'The second residual connection adds the MLP output to h. The result x⁽²⁾ is the output of layer 1. In a full model it is the input of layer 2, which repeats steps 1 to 8 with its own weights and its own KV cache. This page has only one layer, so the next two steps treat layer 1 as the last layer.',
 9:'After the last layer, Llama applies one more RMSNorm (model.norm) with its own learned weight γ_f. To choose the next token only the last position is needed, so only the newest token\'s row is normalized here; the rows of earlier tokens are not used.',
 10:'The language-model head weight (W_lm, called lm_head in Llama) maps the normalized vector from d_model = 10 to one score per vocabulary id (vocab = 16). These scores are the logits. Softmax turns them into probabilities, and the sampler picks the next token id from them; this page uses greedy choice (the id with the highest probability). This is the only place in the model where a vector becomes a token. The weights here are random, so the chosen id carries no meaning, and the ids on the slider are fixed in advance rather than taken from this prediction.'};
-const sec=(i,txt)=>'<div class="sec"><div class="sh">'+i+'. '+txt+'</div><div class="desc">'+DESC[i]+'</div>';
+const sec=(i,txt)=>'<div class="sec" data-step="'+i+'"><div class="sh">'+i+'. '+txt+'<a class="top" href="#toc">↑ contents</a></div><div class="desc">'+DESC[i]+'</div>';
 const OPEN=new Set();
 const det=(key,label,html)=>'<details data-k="'+key+'"'+(OPEN.has(key)?' open':'')+'><summary>'+label+'</summary><div class="note">'+html+'</div></details>';
 const cols=n=>[...Array(n).keys()];
@@ -318,6 +328,7 @@ function build(t,kv){
 function render(t){
  document.getElementById('tv').textContent=t;
  document.getElementById('a').innerHTML=build(t,false);document.getElementById('b').innerHTML=build(t,true);
+ ['a','b'].forEach(pn=>document.querySelectorAll('#'+pn+' .sec[data-step]').forEach(e=>e.id=pn+'-s'+e.dataset.step));
  document.querySelectorAll('details').forEach(d=>d.addEventListener('toggle',()=>{const k=d.dataset.k;if(d.open)OPEN.add(k);else OPEN.delete(k);
   document.querySelectorAll('details[data-k="'+k+'"]').forEach(o=>{if(o!==d&&o.open!==d.open)o.open=d.open})}))}
 const sl=document.getElementById('sl');sl.oninput=()=>render(+sl.value);
