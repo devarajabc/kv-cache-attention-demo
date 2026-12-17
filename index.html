@@ -67,7 +67,9 @@ details .note{padding-left:14px;border-left:2px solid var(--border)}
 .toc .cols{display:flex;gap:40px;flex-wrap:wrap;margin-top:6px}
 .toc .h{font-weight:500}
 .top{font-size:12px;font-weight:400;margin-left:8px;color:var(--text-secondary);text-decoration:none}
-[id]{scroll-margin-top:12px}
+[id]{scroll-margin-top:96px}
+.bar{position:sticky;top:0;z-index:10;background:var(--page);padding:10px 0 6px;margin:0 0 10px;border-bottom:0.5px solid var(--border)}
+.bar .legend{margin:6px 0 0}
 html{scroll-behavior:smooth}
 </style>
 </head>
@@ -108,11 +110,12 @@ x⁽²⁾ = h + (SiLU(m·W_gate) ⊙ (m·W_up)) · W_down       SwiGLU MLP + res
 </svg>
 <div>Attention never outputs a token: it only adds information from earlier tokens to the hidden state of the current position. The only place a vector becomes a token is the LM head and sampler at the end. Earlier tokens are never recomputed: their keys and values stay in each layer's KV cache unchanged. Prefill follows the same path with all prompt tokens at once. The step-by-step panels below show the embedding lookup, one pass through the dashed box (layer 1), and then the final RMSNorm, the LM head and a greedy choice, treating layer 1 as the last layer.</div>
 </div>
-<div id="controls" style="display:flex;align-items:center;gap:12px;margin:0.5rem 0 0.75rem">
+<div class="bar" id="controls"><div style="display:flex;align-items:center;gap:12px">
 <button id="play">Play</button>
 <span style="font-size:14px;color:var(--text-secondary)">Sequence length t</span>
 <input type="range" id="sl" min="1" max="10" step="1" value="3" style="flex:1">
 <span id="tv" style="font-size:16px;font-weight:500;min-width:20px">3</span>
+<a class="top" href="#toc">↑ contents</a>
 </div>
 <div class="legend">
 <span><span class="cell w"></span>Model weight (fixed)</span>
@@ -121,6 +124,7 @@ x⁽²⁾ = h + (SiLU(m·W_gate) ⊙ (m·W_up)) · W_down       SwiGLU MLP + res
 <span><span class="cell cache"></span>Read from KV cache</span>
 <span><span class="cell skip"></span>Not needed</span>
 <span><span class="cell mask"></span>Masked</span>
+</div>
 </div>
 <div class="panel" id="panel-a"><div class="pt">Without KV cache: rerun all t tokens through the layer every step</div><div id="a"></div></div>
 <div class="panel" id="panel-b"><div class="pt">With KV cache: run only the new token through the layer every step</div><div id="b"></div></div>
@@ -331,11 +335,19 @@ function render(t){
  ['a','b'].forEach(pn=>document.querySelectorAll('#'+pn+' .sec[data-step]').forEach(e=>e.id=pn+'-s'+e.dataset.step));
  document.querySelectorAll('details').forEach(d=>d.addEventListener('toggle',()=>{const k=d.dataset.k;if(d.open)OPEN.add(k);else OPEN.delete(k);
   document.querySelectorAll('details[data-k="'+k+'"]').forEach(o=>{if(o!==d&&o.open!==d.open)o.open=d.open})}))}
-const sl=document.getElementById('sl');sl.oninput=()=>render(+sl.value);
+function keepView(t){
+ const barH=document.getElementById('controls').getBoundingClientRect().bottom;
+ let key=null,off=0;
+ outer:for(const sc of document.querySelectorAll('.sec[id]')){if(sc.getBoundingClientRect().bottom<=barH)continue;
+  const ch=sc.children;for(let k=0;k<ch.length;k++){const r=ch[k].getBoundingClientRect();if(r.bottom>barH){key=[sc.id,k];off=r.top;break outer}}}
+ render(t);
+ if(key){const sc=document.getElementById(key[0]),el=sc&&(sc.children[key[1]]||sc);
+  if(el){const d=el.getBoundingClientRect().top-off;if(Math.abs(d)>1)window.scrollBy({top:d,behavior:'instant'})}}}
+const sl=document.getElementById('sl');sl.oninput=()=>keepView(+sl.value);
 let timer=null;const pb=document.getElementById('play');
 pb.onclick=()=>{if(timer){clearInterval(timer);timer=null;pb.textContent='Play';return}
- pb.textContent='Pause';if(+sl.value>=TMAX){sl.value=1;render(1)}
- timer=setInterval(()=>{let v=+sl.value+1;if(v>TMAX){clearInterval(timer);timer=null;pb.textContent='Play';return}sl.value=v;render(v)},1500)};
+ pb.textContent='Pause';if(+sl.value>=TMAX){sl.value=1;keepView(1)}
+ timer=setInterval(()=>{let v=+sl.value+1;if(v>TMAX){clearInterval(timer);timer=null;pb.textContent='Play';return}sl.value=v;keepView(v)},1500)};
 render(3);
 </script>
 </body>
