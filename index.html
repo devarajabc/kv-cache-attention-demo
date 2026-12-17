@@ -159,24 +159,24 @@ function normBlock(t,fn,IN,OUT,G,inN,outN,gN,gName){const L=t-1,v=IN[L],q=rmsOf(
 function qkv(t,qf,kvf){let h='';const NAME={Q:['Query projection weight','Queries'],K:['Key projection weight','Keys'],V:['Value projection weight','Values']};
  ['Q','K','V'].forEach(n=>{const fn=n==='Q'?qf:kvf;h+='<div class="rowflex">'+
   mtab(NAME[n][0]+' W_'+n+' ('+D+'×'+D+')',W[n],null,wt)+op('→')+
-  mtab(NAME[n][1]+' '+n+' = a·W_'+n+' ('+t+'×'+D+')',M[n].slice(0,t),lab(n.toLowerCase(),t),fn)+'</div>'});
+  mtab(NAME[n][1]+' '+n+' = a·W_'+n+' ('+t+'×'+D+')',M[n].slice(0,t),lab(n,t),fn)+'</div>'});
  const L=t-1;
  return h+'<div class="note">'+['Q','K','V'].map(n=>n+L+'[0] = Σ_k a'+L+'[k]·W_'+n+'[k][0] = '+A[L].map((v,k)=>pm(+f(v))+'·'+pm(W[n][k][0])).join(' + ')+' = '+f(M[n][L][0])).join('<br>')+'<br>(open the section below to see all '+D+' columns)</div>'}
 function fullQKV(L){return ['Q','K','V'].map(n=>cols(D).map(j=>n+L+'['+j+'] = '+A[L].map((v,k)=>pm(+f(v))+'·'+pm(W[n][k][j])).join(' + ')+' = '+f(M[n][L][j])).join('<br>')+'<br><b>'+n+L+' = '+vecs(M[n][L])+'</b>').join('<br><br>')}
 
 function cacheW(t){const L=t-1,cl=i=>i===L?'new':'cache';
- return '<div class="rowflex">'+mtab('Key cache after write ('+t+'×'+D+')',M.K.slice(0,t),lab('k',t),cl)+mtab('Value cache after write ('+t+'×'+D+')',M.V.slice(0,t),lab('v',t),cl)+'</div>'+
- '<div class="note">key_cache[row '+L+'] ← k'+L+' = '+vecs(M.K[L])+'<br>value_cache[row '+L+'] ← v'+L+' = '+vecs(M.V[L])+'<br>'+
+ return '<div class="rowflex">'+mtab('Key cache after write ('+t+'×'+D+')',M.K.slice(0,t),lab('K',t),cl)+mtab('Value cache after write ('+t+'×'+D+')',M.V.slice(0,t),lab('V',t),cl)+'</div>'+
+ '<div class="note">key_cache[row '+L+'] ← K'+L+' = '+vecs(M.K[L])+'<br>value_cache[row '+L+'] ← V'+L+' = '+vecs(M.V[L])+'<br>'+
  'The cache now holds '+t+' rows × '+D+' values × 2 (key and value) = '+(t*D*2)+' numbers for this layer and head.</div>'+
  '<div class="desc" style="margin-top:6px">In real systems: SGLang writes with <code>token_to_kv_pool.set_kv_buffer(...)</code> inside the attention backend, just before the attention kernel runs; vLLM writes with its <code>reshape_and_cache</code> kernel into PagedAttention blocks.</div>'}
 
 function pgrid(t,fn){let h='<div class="col"><div class="ch">Attention weights P</div><div class="sg" style="grid-template-columns:30px repeat('+t+',42px)"><div></div>';
- for(let j=0;j<t;j++)h+='<div class="ch" style="text-align:center;font-size:11px">k'+j+'</div>';
- for(let i=0;i<t;i++){h+='<div class="ch" style="font-size:11px">q'+i+'</div>';for(let j=0;j<t;j++){const k=fn(i,j);h+=c(k,k==='mask'||k==='skip'?'':f(R[i].p[j]),42)}}return h+'</div></div>'}
+ for(let j=0;j<t;j++)h+='<div class="ch" style="text-align:center;font-size:11px">K'+j+'</div>';
+ for(let i=0;i<t;i++){h+='<div class="ch" style="font-size:11px">Q'+i+'</div>';for(let j=0;j<t;j++){const k=fn(i,j);h+=c(k,k==='mask'||k==='skip'?'':f(R[i].p[j]),42)}}return h+'</div></div>'}
 function sline(i){const q=M.Q[i],k0=M.K[0];
- return 'q'+i+'·k0 = Σ_d q'+i+'[d]·k0[d] = '+q.map((v,d)=>pm(+f(v))+'·'+pm(+f(k0[d]))).join(' + ')+' = '+f(dot(q,k0))+
- '<br>S'+i+' = q'+i+'·Kᵀ/√'+D+' = '+vecs(R[i].s)+'<br>softmax → P'+i+' = '+vecs(R[i].p)}
-function fullS(L){return R[L].s.map((sv,j)=>'q'+L+'·k'+j+' = '+M.Q[L].map((v,d)=>pm(+f(v))+'·'+pm(+f(M.K[j][d]))).join(' + ')+' = '+f(dot(M.Q[L],M.K[j]))+'   → ÷√'+D+' = '+f(sv)).join('<br>')+
+ return 'Q'+i+'·K0 = Σ_d Q'+i+'[d]·K0[d] = '+q.map((v,d)=>pm(+f(v))+'·'+pm(+f(k0[d]))).join(' + ')+' = '+f(dot(q,k0))+
+ '<br>S'+i+' = Q'+i+'·Kᵀ/√'+D+' = '+vecs(R[i].s)+'<br>softmax → P'+i+' = '+vecs(R[i].p)}
+function fullS(L){return R[L].s.map((sv,j)=>'Q'+L+'·K'+j+' = '+M.Q[L].map((v,d)=>pm(+f(v))+'·'+pm(+f(M.K[j][d]))).join(' + ')+' = '+f(dot(M.Q[L],M.K[j]))+'   → ÷√'+D+' = '+f(sv)).join('<br>')+
  '<br><b>S'+L+' = '+vecs(R[L].s)+'</b><br><b>P'+L+' = softmax(S'+L+') = '+vecs(R[L].p)+'</b>'}
 
 function oline(i){const r0=R[i];
@@ -194,7 +194,7 @@ function fullR1(L){const rr=R[L];return cols(D).map(cc=>'(O'+L+'·W_O)['+cc+'] =
 function mlp(t,fn){const L=t-1,rr=R[L];
  return '<div class="rowflex">'+mtab('Gate projection weight W_gate ('+D+'×'+DFF+')',WG,null,wt)+mtab('Up projection weight W_up ('+D+'×'+DFF+')',WU,null,wt)+mtab('Down projection weight W_down ('+DFF+'×'+D+')',WD,null,wt)+'</div>'+
  '<div class="rowflex">'+mtab('Gate g = m·W_gate ('+t+'×'+DFF+')',pickR(t,'g'),lab('g',t),fn)+mtab('Up u = m·W_up ('+t+'×'+DFF+')',pickR(t,'u'),lab('u',t),fn)+'</div>'+
- '<div class="rowflex">'+mtab('SiLU(g) ('+t+'×'+DFF+')',pickR(t,'sg'),lab('σ',t),fn)+op('⊙ u =')+mtab('SiLU(g) ⊙ u ('+t+'×'+DFF+')',pickR(t,'sw'),lab('s',t),fn)+'</div>'+
+ '<div class="rowflex">'+mtab('SiLU(g) ('+t+'×'+DFF+')',pickR(t,'sg'),null,fn)+op('⊙ u =')+mtab('SiLU(g) ⊙ u ('+t+'×'+DFF+')',pickR(t,'sw'),lab('s',t),fn)+'</div>'+
  '<div class="rowflex">'+mtab('MLP output = (SiLU(g) ⊙ u)·W_down ('+t+'×'+D+')',pickR(t,'dn'),lab('y',t),fn)+'</div>'+
  '<div class="note">g'+L+'[0] = Σ_k m'+L+'[k]·W_gate[k][0] = '+rr.m.map((v,k)=>pm(+f(v))+'·'+pm(WG[k][0])).join(' + ')+' = '+f(rr.g[0])+
  '<br>u'+L+'[0] = Σ_k m'+L+'[k]·W_up[k][0] = '+rr.m.map((v,k)=>pm(+f(v))+'·'+pm(WU[k][0])).join(' + ')+' = '+f(rr.u[0])+
@@ -223,9 +223,9 @@ function build(t,kv){
  let h=(kv?sec(0,'Embedding lookup: only the new id '+IDS[L]):sec(0,'Embedding lookup: x = emb[ids] (all '+t+' ids looked up again)'))+emb(t,st)+'</div>'+
  sec(1,'Input RMSNorm: a = RMSNorm(x; γ₁)'+rows)+n1.body+det('s1','Show all '+D+' columns of a'+L,n1.full)+'</div>'+
  sec(2,'Query, key and value projections: Q = a·W_Q, K = a·W_K, V = a·W_V'+(kv?' (new token only; old keys and values come from the KV cache)':rows))+qkv(t,st,kvc)+det('s2','Show all '+D+' columns of Q'+L+', K'+L+', V'+L,fullQKV(L))+'</div>';
- if(kv)h+=sec('2b','Write to KV cache: append k'+L+' and v'+L+' as row '+L)+cacheW(t)+'</div>';
- h+=sec(3,'Attention scores and attention weights: S = Q·Kᵀ/√'+D+' + causal mask, P = softmax(S)'+(kv?' (one query against all '+t+' cached keys)':' ('+t+'×'+t+')'))+pgrid(t,Pfn)+'<div class="note">'+sline(L)+'</div>'+det('s3','Show every dot product q'+L+'·k_j in full',fullS(L))+'</div>'+
- sec(4,'Weighted sum of values: attention output O = P·V'+rows)+'<div class="rowflex">'+mtab('Attention output O = P·V ('+t+'×'+D+')',pickR(t,'o'),lab('o',t),st)+'</div><div class="note">'+oline(L)+'</div>'+det('s4','Show all '+D+' columns of O'+L,fullO(L))+'</div>'+
+ if(kv)h+=sec('2b','Write to KV cache: append K'+L+' and V'+L+' as row '+L)+cacheW(t)+'</div>';
+ h+=sec(3,'Attention scores and attention weights: S = Q·Kᵀ/√'+D+' + causal mask, P = softmax(S)'+(kv?' (one query against all '+t+' cached keys)':' ('+t+'×'+t+')'))+pgrid(t,Pfn)+'<div class="note">'+sline(L)+'</div>'+det('s3','Show every dot product Q'+L+'·K_j in full',fullS(L))+'</div>'+
+ sec(4,'Weighted sum of values: attention output O = P·V'+rows)+'<div class="rowflex">'+mtab('Attention output O = P·V ('+t+'×'+D+')',pickR(t,'o'),lab('O',t),st)+'</div><div class="note">'+oline(L)+'</div>'+det('s4','Show all '+D+' columns of O'+L,fullO(L))+'</div>'+
  sec(5,'Output projection and first residual connection: h = x + O·W_O')+resid1(t,st)+det('s5','Show all '+D+' columns of O'+L+'·W_O and h'+L,fullR1(L))+'</div>'+
  sec(6,'Post-attention RMSNorm: m = RMSNorm(h; γ₂)'+rows)+n2.body+det('s6','Show all '+D+' columns of m'+L,n2.full)+'</div>'+
  sec(7,'MLP (SwiGLU): y = (SiLU(m·W_gate) ⊙ (m·W_up))·W_down'+rows)+mlp(t,st)+det('s7','Show all columns of g'+L+', u'+L+', s'+L+' and y'+L,fullMLP(L))+'</div>'+
