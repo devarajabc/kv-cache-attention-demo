@@ -4,7 +4,7 @@ An interactive, single-file page that walks through one Llama-style decoder laye
 
 Toy sizes: vocab = 16, d_model = 10, one attention head with d_k = d_v = 10, MLP intermediate size d_ff = 16. Weights come from a fixed random seed.
 
-An end-to-end diagram of one decode step sits above the panels. Every step shows real numbers, with an expandable full calculation for the newest token:
+An end-to-end diagram of one decode step sits above the panels; Play, the slider and Prev / Next animate it stage by stage: a dot follows the data, and the KV cache box gains one row per step (with reduced motion: highlights only, no moving dot). Every step shows real numbers, with an expandable full calculation for the newest token:
 
 0. Embedding lookup `x = emb[ids]`
 1. Input RMSNorm `a = RMSNorm(x; γ₁)`
