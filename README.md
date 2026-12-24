@@ -4,7 +4,7 @@ An interactive, single-file page that walks through one Llama-style decoder laye
 
 Toy sizes, in the notation of [How To Scale Your Model](https://jax-ml.github.io/scaling-book/transformers/) (see References): V = 16 (vocab), D = 10 (d_model), one attention head (N = K = 1) with H = 10 (d_k = d_v), MLP hidden dimension F = 16 (d_ff). B = 1; T is the number of query rows (T = S without a KV cache, T = 1 with one) and S is the number of tokens so far (the slider, 1 to 10; as in the book, S is also the score matrix). Shapes in the page use the book's letters, e.g. `W_Q [D, H]`, `Q [T, H]`, `K [T, H]`, `P [T, S]`. Weights come from a fixed random seed.
 
-An end-to-end diagram of one decode step sits above the panels; Play, the slider and Prev / Next animate it stage by stage: a dot follows the data, and the KV cache box gains one row per step (with reduced motion: highlights only, no moving dot). Every step shows real numbers, with an expandable full calculation for the newest token:
+An end-to-end diagram of one decode step sits above the panels; Play, the slider and Prev / Next stage (in the sticky bar) animate it stage by stage: a dot follows the data, the KV cache box gains one row per step, and a callout beside the lit box shows that stage's input, computation and output tensors with shapes and the KV cache panel's numbers (below the diagram on narrow windows; with reduced motion: highlights only, no moving dot). Every step shows real numbers, with an expandable full calculation for the newest token:
 
 0. Embedding lookup `X = emb[ids]`
 1. Input RMSNorm `a = RMSNorm(X; γ₁)`

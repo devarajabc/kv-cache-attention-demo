@@ -79,7 +79,17 @@ html{scroll-behavior:smooth}
 #dg .ln.on{stroke:var(--new-bd);stroke-width:3}#dg .dn.on rect,#dg .dn.on circle{stroke:var(--new-bd);stroke-width:3}#dg-dots circle{fill:var(--new-bd)}
 .kvr text{font-size:12px;text-anchor:middle;dominant-baseline:central}#dg-rows.rd rect{stroke-width:2.5}
 .kv-old rect{fill:var(--cache-bg);stroke:var(--cache-bd)}.kv-old text{fill:var(--cache-fg)}.kv-new rect{fill:var(--new-bg);stroke:var(--new-bd)}.kv-new text{fill:var(--new-fg)}
-.dgc{display:flex;align-items:center;gap:8px;max-width:760px;margin:0 auto;color:var(--text-primary)}#dg-cap{flex:1;min-height:3.6em}
+.dgwrap{display:grid;grid-template-columns:minmax(0,760px) minmax(380px,1fr);gap:16px;align-items:start;margin:8px 0 4px}
+@media (max-width:1000px){.dgwrap{grid-template-columns:minmax(0,760px)}}
+#dg-call{font-size:12.5px;line-height:1.5;color:var(--text-primary);transition:margin-top .25s}
+@media (prefers-reduced-motion:reduce){#dg-call{transition:none}}
+#dg-cap{font-weight:500}.dgn{color:var(--text-secondary);font-size:12px;margin:2px 0 4px}
+.dgh{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--text-secondary);margin-top:6px}
+.dgo{font-family:var(--font-mono);font-size:11.5px;margin:6px 0;padding-left:8px;border-left:2px solid var(--new-bd)}
+.dgt{margin:2px 0 4px}.dgl{font-family:var(--font-mono);font-size:11.5px}
+.dgv,.dgr{display:flex;flex-wrap:wrap;gap:2px}.dgr{flex-wrap:nowrap;align-items:center;margin-bottom:1px;border-radius:3px}
+.dgt span{min-width:33px;text-align:right;font:10.5px/1.5 var(--font-mono);padding:0 2px;border-radius:3px;background:var(--new-bg);color:var(--new-fg)}
+.dgr span{background:none;color:inherit}.dgr b{width:24px;font:500 10.5px var(--font-mono);padding-left:3px}
 </style>
 </head>
 <body>
@@ -115,7 +125,7 @@ X⁽²⁾ = h + (SiLU(m·W_In1) ⊙ (m·W_In2)) · W_Out       SwiGLU MLP (gatin
 </div>
 <div class="formula" id="diagram">
 <div><b>One decode step, end to end</b> (example: <span id="dg-ex">the sequence so far is "Never Gonna give", and the model produces "you"</span>)</div>
-<svg id="dg" viewBox="0 0 900 1030" style="width:100%;max-width:760px;display:block;margin:8px auto 4px" role="img">
+<div class="dgwrap"><svg id="dg" viewBox="0 0 900 1030" style="width:100%;display:block" role="img">
 <title>One decode step through a decoder-only Transformer with a KV cache</title>
 <desc>The token id sampled in the previous step is looked up in the embedding table, passes through L decoder layers (RMSNorm, query/key/value projections, attention reading the per-layer KV cache, output projection, residual add, RMSNorm and MLP, residual add), then the final RMSNorm, the unembedding matmul W_unembed (LM head) and sampler produce the new token id, which becomes the input of the next decode step.</desc>
 <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--text-muted)"/></marker></defs>
@@ -131,11 +141,11 @@ X⁽²⁾ = h + (SiLU(m·W_In1) ⊙ (m·W_In2)) · W_Out       SwiGLU MLP (gatin
 <text class="lb" x="312" y="780">output of layer L</text>
 <g id="dg-tok" class="dn d-gray"><rect x="140" y="20" width="320" height="50" rx="8"/><text x="300.0" y="45.0">Token id sampled in the previous step</text></g><g id="dg-emb" class="dn d-blue"><rect x="140" y="100" width="320" height="50" rx="8"/><text x="300.0" y="125.0">Embedding lookup → X⁽¹⁾</text></g><g id="dg-norm1" class="dn d-purple"><rect x="170" y="250" width="260" height="46" rx="8"/><text x="300.0" y="273.0">RMSNorm</text></g><g id="dg-proj" class="dn d-purple"><rect x="170" y="318" width="260" height="46" rx="8"/><text x="300.0" y="341.0">Projections W_Q, W_K, W_V</text></g><g id="dg-attn" class="dn d-teal"><rect x="170" y="392" width="260" height="60" rx="8"/><text x="300.0" y="412.0">Attention</text><text class="t2" x="300.0" y="433.0">softmax(Q·Kᵀ/√H)·V</text></g><g id="dg-wo" class="dn d-purple"><rect x="170" y="474" width="260" height="46" rx="8"/><text x="300.0" y="497.0">Output projection W_O</text></g><g id="dg-add1" class="dn d-gray"><circle cx="300" cy="560" r="16"/><text x="300" y="560">+</text></g><g id="dg-mlp" class="dn d-amber"><rect x="170" y="610" width="260" height="60" rx="8"/><text x="300.0" y="630.0">RMSNorm → MLP</text><text class="t2" x="300.0" y="651.0">(SwiGLU in Llama)</text></g><g id="dg-add2" class="dn d-gray"><circle cx="300" cy="716" r="16"/><text x="300" y="716">+</text></g><g id="dg-head" class="dn d-green"><rect x="140" y="800" width="320" height="50" rx="8"/><text x="300.0" y="815.0">Final RMSNorm → W_unembed</text><text class="t2" x="300.0" y="836.0">(LM head)</text></g><g id="dg-samp" class="dn d-green"><rect x="140" y="880" width="320" height="50" rx="8"/><text x="300.0" y="905.0">Logits → Sampler</text></g><g id="dg-new" class="dn d-gray"><rect x="140" y="960" width="320" height="50" rx="8"/><text id="dg-newtxt" x="300.0" y="985.0">New token id ("you")</text></g><g id="dg-kv" class="dn d-coral"><rect x="580" y="300" width="250" height="232" rx="8"/><text x="705" y="322">KV cache (this layer)</text><text class="t2" x="705" y="342">append-only, one per layer</text></g><g id="dg-rows"></g><g id="dg-dots"></g>
 </svg>
-<div class="dgc"><button id="dg-prev">◀ Prev</button><button id="dg-next">Next ▶</button><span id="dg-cap" aria-live="polite"></span></div>
+<aside id="dg-call"><div id="dg-cap" aria-live="polite"></div><div id="dg-body"></div></aside></div>
 <div>Attention never outputs a token: it only adds information from earlier tokens to the hidden state of the current position. The only place a vector becomes a token is the LM head and sampler at the end. Earlier tokens are never recomputed: their keys and values stay in each layer's KV cache unchanged. Prefill follows the same path with all prompt tokens at once. The step-by-step panels below show the embedding lookup, one pass through the dashed box (layer 1), and then the final RMSNorm, the unembedding W_unembed (LM head) and a greedy choice, treating layer 1 as the last layer.</div>
 </div>
 <div class="bar" id="controls"><div style="display:flex;align-items:center;gap:12px">
-<button id="play">Play</button>
+<button id="play">Play</button><button id="dg-prev">◀ Prev stage</button><button id="dg-next">Next stage ▶</button>
 <span style="font-size:14px;color:var(--text-secondary)">S (tokens so far)</span>
 <input type="range" id="sl" min="1" max="10" step="1" value="3" style="flex:1">
 <span id="tv" style="font-size:16px;font-weight:500;min-width:20px">3</span>
@@ -386,21 +396,49 @@ function keepView(t){
 // Words are illustrative only: the panels use random weights, so their token ids and greedy choices do not spell this sentence.
 const WORDS=['Never','Gonna','give','you','up','never','gonna','let','you','down'],DG_MS=500,RM=matchMedia('(prefers-reduced-motion: reduce)');
 const dq=s=>'"'+s+'"',nextW=t=>t<WORDS.length?dq(WORDS[t]):'the next token';
+// x(L, R[L], t) = side callout of the stage: i/m/o = input, intermediate, output tensors [name, value, book shape letters]; op = the computation; s = panel steps it links to.
+// Values are the KV cache panel's own arrays (newest row L = t-1), so callout and panel always show the same numbers.
+const sz=(a,b)=>' ('+a+'×'+b+')';
 const STAGES=[
- {b:['tok'],p:[],c:t=>'Input: '+dq(WORDS[t-1])+' (token '+(t-1)+'), the token sampled in the previous step.'},
- {b:['emb'],p:['emb'],c:()=>'Embedding lookup: the token id selects one row of the embedding table, X⁽¹⁾.'},
- {b:['norm1'],p:['norm1'],c:()=>'Input RMSNorm. X itself stays on the residual stream for the add below.'},
- {b:['proj'],p:['proj'],c:t=>'Projections: Q'+(t-1)+', K'+(t-1)+' and V'+(t-1)+' for the new token only.'},
- {b:['kv'],p:['write'],w:1,c:t=>'K'+(t-1)+' and V'+(t-1)+' are appended as row '+(t-1)+' of this layer\'s KV cache; earlier rows are not recomputed.'},
- {b:['attn','kv'],p:['q','read'],r:1,c:t=>'Attention: Q'+(t-1)+' is compared with all '+t+' cached keys, and the '+t+' cached values are mixed by those weights.'},
- {b:['wo'],p:['wo'],c:()=>'Output projection W_O.'},
- {b:['add1'],p:['add1','res1'],c:()=>'First residual add: h = X + O·W_O.'},
- {b:['mlp'],p:['mlp'],c:()=>'RMSNorm and SwiGLU MLP, on this token alone; the MLP never reads the KV cache.'},
- {b:['add2'],p:['add2','res2'],c:()=>'Second residual add: the output of this layer. In a full model it now goes through layers 2 to L, each with its own KV cache.'},
- {b:['head'],p:['head'],c:()=>'Final RMSNorm and W_unembed (LM head): the hidden state becomes one logit per vocabulary entry.'},
- {b:['samp'],p:['samp'],c:()=>'The sampler picks the next token from the logits.'},
- {b:['new'],p:['new'],c:t=>'New token '+t+': '+nextW(t)+'.'},
- {b:['tok'],p:['loop'],c:t=>'Back to the top: '+nextW(t)+' becomes the input of the next decode step.'}];
+ {b:['tok'],p:[],c:t=>'Input: '+dq(WORDS[t-1])+' (token '+(t-1)+'), the token sampled in the previous step.',
+  x:L=>({op:'Position '+L+' of the sequence.',o:[['id',IDS[L]]]})},
+ {b:['emb'],p:['emb'],c:()=>'Embedding lookup: the token id selects one row of the embedding table, X⁽¹⁾.',
+  x:L=>({i:[['id',IDS[L]]],op:'X'+L+' = emb[id]: row '+IDS[L]+' of emb [V, D]'+sz(VOCAB,D),o:[['X'+L,X[L],'T, D']],s:['0']})},
+ {b:['norm1'],p:['norm1'],c:()=>'Input RMSNorm. X itself stays on the residual stream for the add below.',
+  x:L=>({i:[['X'+L,X[L],'T, D']],op:'a = X / √(mean(X²) + ε) · γ₁, γ₁ [D] ('+D+')',o:[['a'+L,A[L],'T, D']],s:['1']})},
+ {b:['proj'],p:['proj'],c:t=>'Projections: Q'+(t-1)+', K'+(t-1)+' and V'+(t-1)+' for the new token only.',
+  x:L=>({i:[['a'+L,A[L],'T, D']],op:'Q = a·W_Q, K = a·W_K, V = a·W_V; W_Q, W_K, W_V [D, H]'+sz(D,H)+' each',o:[['Q'+L,M.Q[L],'T, H'],['K'+L,M.K[L],'T, H'],['V'+L,M.V[L],'T, H']],s:['2']})},
+ {b:['kv'],p:['write'],w:1,c:t=>'K'+(t-1)+' and V'+(t-1)+' are appended as row '+(t-1)+' of this layer\'s KV cache; earlier rows are not recomputed.',
+  x:(L,r,t)=>({i:[['K'+L,M.K[L],'T, H'],['V'+L,M.V[L],'T, H']],op:'Append as row '+L+(L?'; rows 0 to '+(L-1)+' are reused unchanged':'; the cache was empty'),o:[['K cache',M.K.slice(0,t),'S, H'],['V cache',M.V.slice(0,t),'S, H']],s:['2b']})},
+ {b:['attn','kv'],p:['q','read'],r:1,c:t=>'Attention: Q'+(t-1)+' is compared with all '+t+' cached keys, and the '+t+' cached values are mixed by those weights.',
+  x:(L,r,t)=>({i:[['Q'+L,M.Q[L],'T, H'],['K cache',M.K.slice(0,t),'S, H'],['V cache',M.V.slice(0,t),'S, H']],op:'S = Q·Kᵀ / √H, P = softmax(S) over the '+t+' positions, O = P·V',m:[['S'+L,r.s,'T, S'],['P'+L,r.p,'T, S']],o:[['O'+L,r.o,'T, H']],s:['3','4']})},
+ {b:['wo'],p:['wo'],c:()=>'Output projection W_O.',
+  x:(L,r)=>({i:[['O'+L,r.o,'T, H']],op:'· W_O [H, D]'+sz(H,D),o:[['O'+L+'·W_O',r.d,'T, D']],s:['5']})},
+ {b:['add1'],p:['add1','res1'],c:()=>'First residual add: h = X + O·W_O.',
+  x:(L,r)=>({i:[['X'+L,X[L],'T, D'],['O'+L+'·W_O',r.d,'T, D']],op:'h = X + O·W_O, element by element',o:[['h'+L,r.h,'T, D']],s:['5']})},
+ {b:['mlp'],p:['mlp'],c:()=>'RMSNorm and SwiGLU MLP, on this token alone; the MLP never reads the KV cache.',
+  x:(L,r)=>({i:[['h'+L,r.h,'T, D']],op:'m = RMSNorm(h; γ₂); g = m·W_In1, u = m·W_In2, W_In1, W_In2 [D, F]'+sz(D,DFF)+'; s = SiLU(g) ⊙ u; y = s·W_Out, W_Out [F, D]'+sz(DFF,D),
+   m:[['m'+L,r.m,'T, D'],['g'+L,r.g,'T, F'],['u'+L,r.u,'T, F'],['s'+L,r.sw,'T, F']],o:[['y'+L,r.dn,'T, D']],s:['6','7']})},
+ {b:['add2'],p:['add2','res2'],c:()=>'Second residual add: the output of this layer. In a full model it now goes through layers 2 to L, each with its own KV cache.',
+  x:(L,r)=>({i:[['h'+L,r.h,'T, D'],['y'+L,r.dn,'T, D']],op:'X⁽²⁾ = h + y',o:[['X⁽²⁾'+L,r.xn,'T, D']],s:['8']})},
+ {b:['head'],p:['head'],c:()=>'Final RMSNorm and W_unembed (LM head): the hidden state becomes one logit per vocabulary entry.',
+  x:(L,r)=>({i:[['X⁽²⁾'+L,r.xn,'T, D']],op:'n = RMSNorm(X⁽²⁾; γ_f); logits = n·W_unembed, W_unembed [D, V]'+sz(D,VOCAB),m:[['n'+L,r.fn,'T, D']],o:[['logits'+L,r.lg,'T, V']],s:['9','10']})},
+ {b:['samp'],p:['samp'],c:()=>'The sampler picks the next token from the logits.',
+  x:(L,r)=>({i:[['logits'+L,r.lg,'T, V']],op:'probabilities = softmax(logits); greedy: the id with the highest probability',m:[['probabilities'+L,r.pr,'T, V']],o:[['next id',r.arg]],s:['10']})},
+ {b:['new'],p:['new'],c:t=>'New token '+t+': '+nextW(t)+'.',
+  x:(L,r)=>({op:'The weights are random, so this id is only a worked example; the panels below keep their fixed input ids.',o:[['next id',r.arg]],s:['10']})},
+ {b:['tok'],p:['loop'],c:t=>'Back to the top: '+nextW(t)+' becomes the input of the next decode step.',
+  x:(L,r)=>({i:[['next id',r.arg]],op:'The next decode step looks this id up in emb and starts again at the top.'})}];
+const dgCells=v=>v.map(x=>'<span>'+f(x)+'</span>').join('');
+function dgT([n,v,sh]){ // one tensor: label with book shape letters and sizes, then its values (matrix rows: newest row = written this step)
+ if(typeof v==='number')return '<div class="dgt" data-n="'+n+'"><div class="dgl">'+n+'</div><div class="dgv"><span>'+v+'</span></div></div>';
+ const mat=Array.isArray(v[0]);
+ return '<div class="dgt" data-n="'+n+'"><div class="dgl">'+n+' ['+sh+']'+(mat?sz(v.length,v[0].length):sz(1,v.length))+'</div>'+
+  (mat?v.map((row,j)=>'<div class="dgr '+(j===v.length-1?'new':'cache')+'"><b>'+n[0]+j+'</b>'+dgCells(row)+'</div>').join(''):'<div class="dgv">'+dgCells(v)+'</div>')+'</div>'}
+const dgSec=(k,h,ts)=>ts&&ts.length?'<div data-sec="'+k+'"><div class="dgh">'+h+'</div>'+ts.map(dgT).join('')+'</div>':'';
+function dgBody(x,L){return '<div class="dgn">Numbers: position '+L+', token id '+IDS[L]+', as in the KV cache panel below (the words are only an illustration).</div>'+
+ dgSec('in','Input',x.i)+'<div class="dgo">'+x.op+'</div>'+dgSec('mid','Intermediate',x.m)+dgSec('out','Output',x.o)+
+ (x.s?'<div class="dgn">Full calculation: '+x.s.map(s=>'<a class="dglink" href="#b-s'+s+'">step '+s+'</a>').join(', ')+' of the KV cache panel</div>':'')}
 const Dg=(()=>{const $=id=>document.getElementById(id),N=STAGES.length,WR=STAGES.findIndex(s=>s.w),dots=$('dg-dots'),rows=$('dg-rows');
  let t=3,i=-1,raf=0,done=null; // i=-1: idle; done: called when the step ends, null -> stop after the current stage
  STAGES.forEach(s=>[...s.b.map(k=>'dg-'+k),...s.p.map(k=>'dg-p-'+k)].forEach(id=>{if(!$(id))console.error('diagram: missing #'+id)}));
@@ -409,9 +447,15 @@ const Dg=(()=>{const $=id=>document.getElementById(id),N=STAGES.length,WR=STAGES
   if(s){s.b.forEach(k=>$('dg-'+k).classList.add('on'));s.p.forEach(k=>$('dg-p-'+k).classList.add('on'))}
   rows.classList.toggle('rd',!!(s&&s.r));
   rows.innerHTML=Array.from({length:n},(_,r)=>'<g class="kvr '+(r===t-1?'kv-new':'kv-old')+'"><rect x="595" y="'+(356+r*17)+'" width="220" height="15" rx="3"/><text x="705" y="'+(363.5+r*17)+'">K'+r+', V'+r+' · '+WORDS[r]+'</text></g>').join('');
-  $('dg-cap').textContent=s?(i+1)+'/'+N+' '+s.c(t):'Press Play, move the slider or press Next to step through one decode step.';
+  $('dg-cap').textContent=s?(i+1)+'/'+N+' '+s.c(t):'Press Play, move the slider or press Next stage to step through one decode step.';
+  $('dg-body').innerHTML=s?dgBody(s.x(t-1,R[t-1],t),t-1):'';
   $('dg-ex').textContent='the sequence so far is '+dq(WORDS.slice(0,t).join(' '))+', and the model produces '+nextW(t);
-  $('dg-newtxt').textContent=t<WORDS.length?'New token id ('+dq(WORDS[t])+')':'New token id'}
+  $('dg-newtxt').textContent=t<WORDS.length?'New token id ('+dq(WORDS[t])+')':'New token id';place()}
+ function place(){const c=$('dg-call'),sv=$('dg').getBoundingClientRect(),cr=c.getBoundingClientRect();
+  if(i<0||cr.left<sv.right-1){c.style.marginTop='0px';return} // idle, or stacked layout (narrow window): callout sits under the diagram
+  const b=$('dg-'+STAGES[i].b[0]).getBoundingClientRect(); // align with the lit box, but keep the callout inside the diagram's height
+  c.style.marginTop=Math.max(0,Math.min(b.top-sv.top,sv.height-cr.height))+'px'}
+ addEventListener('resize',place);
  function stage(){cancelAnimationFrame(raf);draw();
   const ps=RM.matches?[]:STAGES[i].p.map(k=>$('dg-p-'+k)),t0=performance.now();
   dots.innerHTML=ps.map(()=>'<circle r="6"/>').join('');
