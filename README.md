@@ -2,25 +2,31 @@
 
 An interactive, single-file page that walks through one Llama-style decoder layer as the sequence grows from 1 to 10 tokens, comparing decoding without a KV cache and with one.
 
-Toy sizes: vocab = 16, d_model = 10, one attention head with d_k = d_v = 10, MLP intermediate size d_ff = 16. Weights come from a fixed random seed.
+Toy sizes, in the notation of [How To Scale Your Model](https://jax-ml.github.io/scaling-book/transformers/) (see References): V = 16 (vocab), D = 10 (d_model), one attention head (N = K = 1) with H = 10 (d_k = d_v), MLP hidden dimension F = 16 (d_ff). B = 1; T is the number of query rows (T = S without a KV cache, T = 1 with one) and S is the number of tokens so far (the slider, 1 to 10; as in the book, S is also the score matrix). Shapes in the page use the book's letters, e.g. `W_Q [D, H]`, `Q [T, H]`, `K [T, H]`, `P [T, S]`. Weights come from a fixed random seed.
 
 An end-to-end diagram of one decode step sits above the panels; Play, the slider and Prev / Next animate it stage by stage: a dot follows the data, and the KV cache box gains one row per step (with reduced motion: highlights only, no moving dot). Every step shows real numbers, with an expandable full calculation for the newest token:
 
-0. Embedding lookup `x = emb[ids]`
-1. Input RMSNorm `a = RMSNorm(x; γ₁)`
-2. Query, key and value projections `Q = a·W_Q`, `K = a·W_K`, `V = a·W_V`
+0. Embedding lookup `X = emb[ids]`
+1. Input RMSNorm `a = RMSNorm(X; γ₁)`
+2. Query, key and value projections `Q = a·W_Q`, `K = a·W_K`, `V = a·W_V` (each `[T, H]`; attention then reads `K`, `V` as `[S, H]`: all S rows just computed without a cache, the key/value cache with one)
 2b. Write the new key and value to the KV cache (KV cache panel only)
-3. Attention scores and weights `P = softmax(Q·Kᵀ/√d_k + causal mask)`
+3. Attention scores `S = Q·Kᵀ/√H` and weights `P = softmax(S + causal mask)`
 4. Attention output `O = P·V`
-5. Output projection and first residual `h = x + O·W_O`
+5. Output projection and first residual `h = X + O·W_O`
 6. Post-attention RMSNorm `m = RMSNorm(h; γ₂)`
-7. SwiGLU MLP `y = (SiLU(m·W_gate) ⊙ (m·W_up))·W_down`
-8. Second residual `x⁽²⁾ = h + y` (output of layer 1)
-9. Final RMSNorm `n = RMSNorm(x⁽²⁾; γ_f)` for the last token
-10. LM head `logits = n·W_lm`, softmax and greedy choice of the next token id (weights are random, so the choice is only a worked example)
+7. SwiGLU MLP `y = (SiLU(m·W_In1) ⊙ (m·W_In2))·W_Out` (the book's gating einsum; Llama's gate_proj, up_proj, down_proj)
+8. Second residual `X⁽²⁾ = h + y` (output of layer 1)
+9. Final RMSNorm `n = RMSNorm(X⁽²⁾; γ_f)` for the last token
+10. Unembedding (LM head) `logits = n·W_unembed` (`W_unembed [D, V]`), softmax and greedy choice of the next token id (weights are random, so the choice is only a worked example)
 
 Left out on purpose: rotary position embedding (RoPE), multiple heads / grouped-query attention, and layers after layer 1.
 
 The numbers were checked against an independent NumPy implementation of the same layer, and the KV-cache decode path was checked to match full recomputation at every step.
 
 Open `index.html` in a browser. No build step or dependencies.
+
+## References
+
+Austin et al., "How to Scale Your Model", Google DeepMind, online, 2025. Part 4: [All the Transformer Math You Need to Know](https://jax-ml.github.io/scaling-book/transformers/). <https://jax-ml.github.io/scaling-book/transformers/>
+
+The symbols and shape letters (B, L, T, S, V, D, F, H, N, K, G, W_In1, W_In2, W_Out, W_unembed, the KV cache shape [2, S, L, K, H]) follow that chapter. Where this project differs: it uses Llama's RMSNorm and SiLU where the book's diagram writes a generic norm (layernorm in its text) and gelu, it leaves out RoPE, and it has a single head (N = K = 1). The book does not number steps; the step numbers here are this project's own.
