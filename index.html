@@ -81,8 +81,7 @@ html{scroll-behavior:smooth}
 .kv-old rect{fill:var(--cache-bg);stroke:var(--cache-bd)}.kv-old text{fill:var(--cache-fg)}.kv-new rect{fill:var(--new-bg);stroke:var(--new-bd)}.kv-new text{fill:var(--new-fg)}
 .dgwrap{display:grid;grid-template-columns:minmax(0,760px) minmax(380px,1fr);gap:16px;align-items:start;margin:8px 0 4px}
 @media (max-width:1000px){.dgwrap{grid-template-columns:minmax(0,760px)}}
-#dg-call{font-size:12.5px;line-height:1.5;color:var(--text-primary);transition:margin-top .25s}
-@media (prefers-reduced-motion:reduce){#dg-call{transition:none}}
+#dg-call{position:sticky;top:8px;font-size:12.5px;line-height:1.5;color:var(--text-primary)}.dgb{display:flex;gap:8px;margin-bottom:8px}
 #dg-cap{font-weight:500}.dgn{color:var(--text-secondary);font-size:12px;margin:2px 0 4px}
 .dgh{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--text-secondary);margin-top:6px}
 .dgo{font-family:var(--font-mono);font-size:11.5px;margin:6px 0;padding-left:8px;border-left:2px solid var(--new-bd)}
@@ -141,11 +140,11 @@ X⁽²⁾ = h + (SiLU(m·W_In1) ⊙ (m·W_In2)) · W_Out       SwiGLU MLP (gatin
 <text class="lb" x="312" y="780">output of layer L</text>
 <g id="dg-tok" class="dn d-gray"><rect x="140" y="20" width="320" height="50" rx="8"/><text x="300.0" y="45.0">Token id sampled in the previous step</text></g><g id="dg-emb" class="dn d-blue"><rect x="140" y="100" width="320" height="50" rx="8"/><text x="300.0" y="125.0">Embedding lookup → X⁽¹⁾</text></g><g id="dg-norm1" class="dn d-purple"><rect x="170" y="250" width="260" height="46" rx="8"/><text x="300.0" y="273.0">RMSNorm</text></g><g id="dg-proj" class="dn d-purple"><rect x="170" y="318" width="260" height="46" rx="8"/><text x="300.0" y="341.0">Projections W_Q, W_K, W_V</text></g><g id="dg-attn" class="dn d-teal"><rect x="170" y="392" width="260" height="60" rx="8"/><text x="300.0" y="412.0">Attention</text><text class="t2" x="300.0" y="433.0">softmax(Q·Kᵀ/√H)·V</text></g><g id="dg-wo" class="dn d-purple"><rect x="170" y="474" width="260" height="46" rx="8"/><text x="300.0" y="497.0">Output projection W_O</text></g><g id="dg-add1" class="dn d-gray"><circle cx="300" cy="560" r="16"/><text x="300" y="560">+</text></g><g id="dg-mlp" class="dn d-amber"><rect x="170" y="610" width="260" height="60" rx="8"/><text x="300.0" y="630.0">RMSNorm → MLP</text><text class="t2" x="300.0" y="651.0">(SwiGLU in Llama)</text></g><g id="dg-add2" class="dn d-gray"><circle cx="300" cy="716" r="16"/><text x="300" y="716">+</text></g><g id="dg-head" class="dn d-green"><rect x="140" y="800" width="320" height="50" rx="8"/><text x="300.0" y="815.0">Final RMSNorm → W_unembed</text><text class="t2" x="300.0" y="836.0">(LM head)</text></g><g id="dg-samp" class="dn d-green"><rect x="140" y="880" width="320" height="50" rx="8"/><text x="300.0" y="905.0">Logits → Sampler</text></g><g id="dg-new" class="dn d-gray"><rect x="140" y="960" width="320" height="50" rx="8"/><text id="dg-newtxt" x="300.0" y="985.0">New token id ("you")</text></g><g id="dg-kv" class="dn d-coral"><rect x="580" y="300" width="250" height="232" rx="8"/><text x="705" y="322">KV cache (this layer)</text><text class="t2" x="705" y="342">append-only, one per layer</text></g><g id="dg-rows"></g><g id="dg-dots"></g>
 </svg>
-<aside id="dg-call"><div id="dg-cap" aria-live="polite"></div><div id="dg-body"></div></aside></div>
+<aside id="dg-call"><div class="dgb"><button id="dg-prev">◀ Prev stage</button><button id="dg-next">Next stage ▶</button></div><div id="dg-cap" aria-live="polite"></div><div id="dg-body"></div></aside></div>
 <div>Attention never outputs a token: it only adds information from the tokens so far, itself included, to the hidden state of the current position. The only place a vector becomes a token is the LM head and sampler at the end. Earlier tokens are never recomputed: their keys and values stay in each layer's KV cache unchanged. Prefill follows the same path with all prompt tokens at once. The step-by-step panels below show the embedding lookup, one pass through the dashed box (layer 1), and then the final RMSNorm, the unembedding W_unembed (LM head) and a greedy choice, treating layer 1 as the last layer.</div>
 </div>
 <div class="bar" id="controls"><div style="display:flex;align-items:center;gap:12px">
-<button id="play">Play</button><button id="dg-prev">◀ Prev stage</button><button id="dg-next">Next stage ▶</button>
+<button id="play">Play</button>
 <span style="font-size:14px;color:var(--text-secondary)">S (tokens so far)</span>
 <input type="range" id="sl" min="1" max="10" step="1" value="3" style="flex:1">
 <span id="tv" style="font-size:16px;font-weight:500;min-width:20px">3</span>
@@ -450,13 +449,7 @@ const Dg=(()=>{const $=id=>document.getElementById(id),N=STAGES.length,WR=STAGES
   $('dg-cap').textContent=s?(i+1)+'/'+N+' '+s.c(t):'Press Play, move the slider or press Next stage to step through one decode step.';
   $('dg-body').innerHTML=s?dgBody(s.x(t-1,R[t-1],t),t-1):'';
   $('dg-ex').textContent='the sequence so far is '+dq(WORDS.slice(0,t).join(' '))+', and the model produces '+nextW(t);
-  $('dg-newtxt').textContent=t<WORDS.length?'New token id ('+dq(WORDS[t])+')':'New token id';place()}
- function place(){const c=$('dg-call'),sv=$('dg').getBoundingClientRect(),cr=c.getBoundingClientRect();
-  if(i<0||cr.left<sv.right-1){c.style.marginTop='0px';return} // idle, or stacked layout (narrow window): callout sits under the diagram
-  const b=$('dg-'+STAGES[i].b[0]).getBoundingClientRect(); // align with the lit box, but keep the callout inside the diagram's height
-  c.style.marginTop=Math.max(0,Math.min(b.top-sv.top,sv.height-cr.height))+'px'}
- addEventListener('resize',place);
- function stage(){cancelAnimationFrame(raf);draw();
+  $('dg-newtxt').textContent=t<WORDS.length?'New token id ('+dq(WORDS[t])+')':'New token id'} function stage(){cancelAnimationFrame(raf);draw();
   const ps=RM.matches?[]:STAGES[i].p.map(k=>$('dg-p-'+k)),t0=performance.now();
   dots.innerHTML=ps.map(()=>'<circle r="6"/>').join('');
   const tick=now=>{const f=Math.min(1,(now-t0)/DG_MS);
