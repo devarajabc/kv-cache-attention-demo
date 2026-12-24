@@ -2,7 +2,7 @@
 
 An interactive, single-file page that walks through one Llama-style decoder layer as the sequence grows from 1 to 10 tokens, comparing decoding without a KV cache and with one.
 
-Toy sizes, in the notation of [How To Scale Your Model](https://jax-ml.github.io/scaling-book/transformers/) (see References): V = 16 (vocab), D = 10 (d_model), one attention head (N = K = 1) with H = 10 (d_k = d_v), MLP hidden dimension F = 16 (d_ff). B = 1; T is the number of query rows (T = S without a KV cache, T = 1 with one) and S is the number of tokens so far (the slider, 1 to 10; as in the book, S is also the score matrix). Shapes in the page use the book's letters, e.g. `W_Q [D, H]`, `Q [T, H]`, `K [T, H]`, `P [T, S]`. Weights come from a fixed random seed.
+Toy sizes, in the notation of [How To Scale Your Model](https://jax-ml.github.io/scaling-book/transformers/) (see References): V = 16 (vocab), D = 10 (d_model), one attention head (N = K = 1) with H = 10 (d_k = d_v), MLP hidden dimension F = 16 (d_ff). B = 1; T is the number of query rows (T = S without a KV cache, T = 1 with one) and S is the number of tokens so far (the slider, 1 to 10). Shapes in the page use the book's letters, e.g. `W_Q [D, H]`, `Q [T, H]`, `K [T, H]`, `P [T, S]`. Weights come from a fixed random seed.
 
 An end-to-end diagram of one decode step sits above the panels; Play, the slider and Prev / Next stage (in the sticky bar) animate it stage by stage: a dot follows the data, the KV cache box gains one row per step, and a callout beside the lit box shows that stage's input, computation and output tensors with shapes and the KV cache panel's numbers (below the diagram on narrow windows; with reduced motion: highlights only, no moving dot). Every step shows real numbers, with an expandable full calculation for the newest token:
 
@@ -10,7 +10,7 @@ An end-to-end diagram of one decode step sits above the panels; Play, the slider
 1. Input RMSNorm `a = RMSNorm(X; γ₁)`
 2. Query, key and value projections `Q = a·W_Q`, `K = a·W_K`, `V = a·W_V` (each `[T, H]`; attention then reads `K`, `V` as `[S, H]`: all S rows just computed without a cache, the key/value cache with one)
 2b. Write the new key and value to the KV cache (KV cache panel only)
-3. Attention scores `S = Q·Kᵀ/√H` and weights `P = softmax(S + causal mask)`
+3. Attention scores `Z = Q·Kᵀ/√H` and weights `P = softmax(Z + causal mask)`
 4. Attention output `O = P·V`
 5. Output projection and first residual `h = X + O·W_O`
 6. Post-attention RMSNorm `m = RMSNorm(h; γ₂)`

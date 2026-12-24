@@ -102,7 +102,7 @@ html{scroll-behavior:smooth}
 <div class="eq">B = 1       batch size (one sequence)
 L           number of layers (this page shows layer 1 only)
 T           query length: rows of Q (without cache T = S, with cache T = 1)
-S           key/value length: tokens so far, set by the slider (1 to 10); S is also the score matrix
+S           key/value length: tokens so far, set by the slider (1 to 10)
 V = 16      vocabulary size (vocab); V is also the value tensor, as in the book
 D = 10      model dimension (d_model)
 F = 16      MLP hidden dimension (d_ff)
@@ -220,7 +220,7 @@ const DESC={
 1:'Before attention, each row of X goes through root mean square normalization (RMSNorm, called input_layernorm in Llama; the book writes a generic norm): divide the row by its root mean square √(mean(x²) + ε), where x is that row, then multiply element-wise by the learned RMSNorm weight γ₁ [D]. Unlike LayerNorm it does not subtract the mean and has no bias. The projections use the normalized a; the original X is kept for the residual connection.',
 2:'The query, key and value projection weights (W_Q [D, N, H] and W_K, W_V [D, K, H] in the book; [D, H] here because N = K = 1) are learned model weights of this layer. Multiplying the normalized input a by each one gives the queries Q, keys K and values V, each [T, H]. Attention then reads K and V as [S, H]: without a cache that is all S = T rows just computed, with a cache it is the key/value cache. In Llama, rotary position embedding (RoPE) would now be applied to Q and K; this page leaves it out.',
 '2b':'The KV cache keeps the keys and values of every earlier token of this layer, so they are never recomputed. Reusing them is exact because of the causal mask: the hidden state of token j depends only on tokens 0 to j, so a new token never changes it, and its key a_j·W_K and value a_j·W_V stay the same. The new token\'s key and value are appended as one new row of the key cache and the value cache (in a full model: once per layer and per KV head; in Llama the cached key is the one after RoPE). In the book the whole cache is an array of shape [2, S, L, K, H]: key and value, S positions, L layers, K key/value heads, head dimension H. For one layer and one head (L = K = 1) this page shows the key cache as [S, H] and the value cache as [S, H]. Queries are not cached, because no later step needs an old query. The attention in the next step reads all rows, including the one just written.',
-3:'The attention scores S = Q·Kᵀ/√H [T, S] are the dot products of each query with every key, scaled by 1/√H; in the KV cache panel the keys are all rows of the key cache written in step 2b. The causal mask hides later tokens. Row-wise softmax turns each row of scores into attention weights P = softmax(S) [T, S] that sum to 1. (S names two things here, as in the book: the key/value length S and the scores S. The book\'s attention FLOPs table also reuses S for an attention array; elsewhere it calls the scores L, O or U.)',
+3:'The attention scores Z = Q·Kᵀ/√H [T, S] are the dot products of each query with every key, scaled by 1/√H; in the KV cache panel the keys are all rows of the key cache written in step 2b. The causal mask hides later tokens. Row-wise softmax turns each row of scores into attention weights P = softmax(Z) [T, S] that sum to 1. (The book\'s text has no single letter for the scores: L, then S in its attention FLOPs table, O in Question 4. This page calls them Z so that S only means the key/value length.)',
 4:'The attention output O [T, H] of each token is the sum of all value vectors, each multiplied by that token\'s attention weight for it; in the KV cache panel the value vectors are all rows of the value cache written in step 2b. This is the only step in the whole layer where a token uses information from other tokens.',
 5:'The output projection weight (W_O, called o_proj in Llama; [N, H, D] in the book, [H, D] here) maps the attention output back to the model dimension D. The first residual connection adds the result to the layer input X (not to the normalized a). The result h [T, D] is the hidden state after the attention sublayer; it goes into the MLP sublayer of the same layer.',
 6:'The MLP sublayer has its own RMSNorm (post_attention_layernorm) with its own learned weight γ₂. Each row of h is normalized into m; h itself is kept for the second residual connection.',
@@ -264,20 +264,20 @@ function cacheW(t){const L=t-1,cl=i=>i===L?'new':'cache';
  'The cache now holds S = '+t+' rows × H = '+D+' values × 2 (key and value) = '+(t*D*2)+' numbers for this layer and head.</div>'+
  '<div class="desc" style="margin-top:6px">In real systems: SGLang writes with <code>token_to_kv_pool.set_kv_buffer(...)</code> inside the attention backend, just before the attention kernel runs; vLLM writes with its <code>reshape_and_cache</code> kernel into PagedAttention blocks.</div>'}
 
-function sgridS(t,fn){const w=64;let h='<div class="col"><div class="ch">Attention scores S = Q·Kᵀ/√H [T, S] ('+TQ+'×'+t+') (row i = S'+'i, cell = Si[j] = Qi·Kj/√H)</div><div class="sg" style="grid-template-columns:70px repeat('+t+','+w+'px)"><div></div>';
+function sgridS(t,fn){const w=64;let h='<div class="col"><div class="ch">Attention scores Z = Q·Kᵀ/√H [T, S] ('+TQ+'×'+t+') (row i = Z'+'i, cell = Zi[j] = Qi·Kj/√H)</div><div class="sg" style="grid-template-columns:70px repeat('+t+','+w+'px)"><div></div>';
  for(let j=0;j<t;j++)h+='<div class="ch" style="text-align:center;font-size:11px">col '+j+' (K'+j+')</div>';
- for(let i=0;i<t;i++){h+='<div class="ch" style="font-size:11px">row S'+i+' (Q'+i+')</div>';for(let j=0;j<t;j++){const k=fn(i,j);
-  h+='<div class="cell '+k+'" style="width:'+w+'px;height:32px;flex-direction:column;line-height:1.1">'+(k==='skip'?'<span style="font-size:9.5px">S'+i+'['+j+']</span>':k==='mask'?'<span style="font-size:9.5px">S'+i+'['+j+']</span>−∞':'<span style="font-size:9.5px;opacity:.75">S'+i+'['+j+']</span>'+f(R[i].s[j]))+'</div>'}}
+ for(let i=0;i<t;i++){h+='<div class="ch" style="font-size:11px">row Z'+i+' (Q'+i+')</div>';for(let j=0;j<t;j++){const k=fn(i,j);
+  h+='<div class="cell '+k+'" style="width:'+w+'px;height:32px;flex-direction:column;line-height:1.1">'+(k==='skip'?'<span style="font-size:9.5px">Z'+i+'['+j+']</span>':k==='mask'?'<span style="font-size:9.5px">Z'+i+'['+j+']</span>−∞':'<span style="font-size:9.5px;opacity:.75">Z'+i+'['+j+']</span>'+f(R[i].s[j]))+'</div>'}}
  return h+'</div></div>'}
 const status=rows=>'<div class="status">'+rows.map(([cls,lab,txt])=>'<div><span class="cell '+cls+'"></span><span><b>'+lab+'</b> '+txt+'</span></div>').join('')+'</div>';
-function pgrid(t,fn){let h='<div class="col"><div class="ch">Attention weights P = softmax(S) [T, S] ('+TQ+'×'+t+'), row by row</div><div class="sg" style="grid-template-columns:30px repeat('+t+',42px)"><div></div>';
+function pgrid(t,fn){let h='<div class="col"><div class="ch">Attention weights P = softmax(Z) [T, S] ('+TQ+'×'+t+'), row by row</div><div class="sg" style="grid-template-columns:30px repeat('+t+',42px)"><div></div>';
  for(let j=0;j<t;j++)h+='<div class="ch" style="text-align:center;font-size:11px">col '+j+'</div>';
  for(let i=0;i<t;i++){h+='<div class="ch" style="font-size:11px">P'+i+'</div>';for(let j=0;j<t;j++){const k=fn(i,j);h+=c(k,k==='mask'||k==='skip'?'':f(R[i].p[j]),42)}}return h+'</div></div>'}
 function sline(i){const q=M.Q[i],k0=M.K[0];
- return 'S'+i+'[0]·√H = Q'+i+'·K0 = Σ_d Q'+i+'[d]·K0[d] = '+q.map((v,d)=>pm(+f(v))+'·'+pm(+f(k0[d]))).join(' + ')+' = '+f(dot(q,k0))+
- '<br>S'+i+' = Q'+i+'·Kᵀ/√H (H = '+H+') = '+vecs(R[i].s)+'<br>softmax → P'+i+' = '+vecs(R[i].p)}
-function fullS(L){return R[L].s.map((sv,j)=>'S'+L+'['+j+']·√H = Q'+L+'·K'+j+' = '+M.Q[L].map((v,d)=>pm(+f(v))+'·'+pm(+f(M.K[j][d]))).join(' + ')+' = '+f(dot(M.Q[L],M.K[j]))+'   → ÷√H = ÷√'+H+' = '+f(sv)).join('<br>')+
- '<br><b>S'+L+' = '+vecs(R[L].s)+'</b><br><b>P'+L+' = softmax(S'+L+') = '+vecs(R[L].p)+'</b>'}
+ return 'Z'+i+'[0]·√H = Q'+i+'·K0 = Σ_d Q'+i+'[d]·K0[d] = '+q.map((v,d)=>pm(+f(v))+'·'+pm(+f(k0[d]))).join(' + ')+' = '+f(dot(q,k0))+
+ '<br>Z'+i+' = Q'+i+'·Kᵀ/√H (H = '+H+') = '+vecs(R[i].s)+'<br>softmax → P'+i+' = '+vecs(R[i].p)}
+function fullS(L){return R[L].s.map((sv,j)=>'Z'+L+'['+j+']·√H = Q'+L+'·K'+j+' = '+M.Q[L].map((v,d)=>pm(+f(v))+'·'+pm(+f(M.K[j][d]))).join(' + ')+' = '+f(dot(M.Q[L],M.K[j]))+'   → ÷√H = ÷√'+H+' = '+f(sv)).join('<br>')+
+ '<br><b>Z'+L+' = '+vecs(R[L].s)+'</b><br><b>P'+L+' = softmax(Z'+L+') = '+vecs(R[L].p)+'</b>'}
 
 function oline(i){const r0=R[i];
  return 'O'+i+' = '+r0.p.map((w,j)=>f(w)+'·V'+j).join(' + ')+'<br>O'+i+'[0] = '+r0.p.map((w,j)=>f(w)+'·'+pm(+f(M.V[j][0]))).join(' + ')+' = '+f(r0.o[0])}
@@ -334,7 +334,7 @@ function flowSVG(t,kv){
  const ar=(x1,y1,x2,y2,op)=>'<line class="ln" x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" marker-end="url(#ah2)"'+(op!=null?' style="opacity:'+op+'"':'')+'/>';
  let g='<svg viewBox="0 0 940 '+HT+'" style="width:100%;max-width:940px;display:block;margin:10px 0" role="img"><title>How token '+L+' uses the keys and values</title>'+
  '<defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--text-muted)"/></marker></defs>';
- const hd=[[70,'Query'],[205,'Keys'],[395,'1. Scores: row S'+L],[545,'2. Weights P'],[695,'3. Weight × value'],[880,'Output']];
+ const hd=[[70,'Query'],[205,'Keys'],[395,'1. Scores: row Z'+L],[545,'2. Weights P'],[695,'3. Weight × value'],[880,'Output']];
  hd.forEach(([x,tx])=>g+='<text class="lb" x="'+x+'" y="22" text-anchor="middle" style="font-weight:500">'+tx+'</text>');
  g+='<text class="lb" x="395" y="40" text-anchor="middle" style="font-size:11.5px">all S = '+t+' computed this step (new Q'+L+')</text><text class="lb" x="695" y="40" text-anchor="middle" style="font-size:11.5px">V decides what</text>';
  g+=bx('d-amber',20,mid-18,100,36,'Q'+L+' (new)');
@@ -342,7 +342,7 @@ function flowSVG(t,kv){
  const sx=790,sy=mid;
  for(let j=0;j<t;j++){const y=top+j*RH,cy=y+15,w=rr.p[j];
   g+=ar(120,mid,168,cy)+bx(oc(j),170,y,70,30,'K'+j,false)+'<text class="lb" x="245" y="'+(cy+4)+'" style="font-size:11px">'+src(j)+'</text>'+
-   ar(285,cy,298,cy)+bx('d-amber',300,y,190,30,'S'+L+'['+j+'] = Q'+L+'·K'+j+'/√H = '+f(rr.s[j]),true)+ar(490,cy,500,cy)+
+   ar(285,cy,298,cy)+bx('d-amber',300,y,190,30,'Z'+L+'['+j+'] = Q'+L+'·K'+j+'/√H = '+f(rr.s[j]),true)+ar(490,cy,500,cy)+
    '<rect x="510" y="'+(y+20)+'" width="'+(70*w).toFixed(1)+'" height="5" rx="2" fill="#EF9F27"/>'+
    '<text x="545" y="'+(cy-2)+'" text-anchor="middle" dominant-baseline="central" style="font-size:13px;font-family:var(--font-mono);fill:var(--text-primary)">'+f(w)+'</text>'+
    ar(590,cy,606,cy)+'<text x="640" y="'+cy+'" text-anchor="middle" dominant-baseline="central" style="font-size:13px;font-family:var(--font-mono);fill:var(--text-primary)">'+f(w)+' ×</text>'+bx(oc(j),675,y,95,30,'V'+j,false)+
@@ -364,7 +364,7 @@ function build(t,kv){
  sec(1,'Input RMSNorm: a = RMSNorm(X; γ₁)'+rows)+n1.body+det('s1','Show all '+D+' columns of a'+L,n1.full)+'</div>'+
  sec(2,'Query, key and value projections: Q = a·W_Q, K = a·W_K, V = a·W_V'+(kv?' (new token only; old keys and values come from the KV cache)':rows))+(kv?status([['new','Computed this step:','Q'+L+', K'+L+', V'+L+' (only the new token\'s row of each matrix: 3 vector-matrix products).'],['cache','Read from the KV cache:',L?'K0…K'+(L-1)+' and V0…V'+(L-1)+' (not recomputed).':'nothing yet (this is the first token).'],['skip','Not needed:',L?'Q0…Q'+(L-1)+' (old queries are never used again, so they are not cached).':'nothing.']]):status([['new','Computed for the new token:','Q'+L+', K'+L+', V'+L+'.'],['redo','Recomputed:',L?'Q0…Q'+(L-1)+', K0…K'+(L-1)+', V0…V'+(L-1)+' (identical to the previous step: '+(3*L)+' wasted vector-matrix products).':'nothing.']]))+qkv(t,st,kvc)+det('s2','Show all '+D+' columns of Q'+L+', K'+L+', V'+L,fullQKV(L))+'</div>';
  if(kv)h+=sec('2b','Write to KV cache: append K'+L+' and V'+L+' as row '+L)+cacheW(t)+'</div>';
- h+=sec(3,'Attention scores and attention weights: S = Q·Kᵀ/√H + causal mask, P = softmax(S)'+(kv?' (one query row, T = 1, against all S = '+t+' cached keys)':' (T = S = '+t+')'))+(kv?status([['new','Computed this step: row S'+L,'= [S'+L+'[0], …, S'+L+'['+L+']] = [Q'+L+'·K0, …, Q'+L+'·K'+L+'] / √H → '+t+' new dot products, then softmax gives row P'+L+'. Every score in this row is new because Q'+L+' is new, even when the key comes from the cache.'],['cache','Read from the KV cache:',L?'K0…K'+(L-1)+' (used inside the new dot products).':'nothing yet.'],['skip','Not computed:',L?'rows S0…S'+(L-1)+' and P0…P'+(L-1)+'. Row Si uses Qi, so it was computed at S = i+1 and is never needed again. Note that S'+L+'[0] = Q'+L+'·K0/√H is not S0[0] = Q0·K0/√H: same key, different query.':'nothing.']]):status([['new','Computed for the new token: row S'+L,'('+t+' dot products), then row P'+L+'.'],['redo','Recomputed:',L?'rows S0…S'+(L-1)+' and P0…P'+(L-1)+' ('+(L*(L+1)/2)+' dot products, identical to earlier steps, and not used for the next token).':'nothing.']]))+'<div class="rowflex">'+sgridS(t,Pfn)+op('softmax →')+pgrid(t,Pfn)+'</div>'+'<div class="note">'+sline(L)+'</div>'+flowSVG(t,kv)+det('s3','Show every dot product Q'+L+'·K_j in full',fullS(L))+'</div>'+
+ h+=sec(3,'Attention scores and attention weights: Z = Q·Kᵀ/√H + causal mask, P = softmax(Z)'+(kv?' (one query row, T = 1, against all S = '+t+' cached keys)':' (T = S = '+t+')'))+(kv?status([['new','Computed this step: row Z'+L,'= [Z'+L+'[0], …, Z'+L+'['+L+']] = [Q'+L+'·K0, …, Q'+L+'·K'+L+'] / √H → '+t+' new dot products, then softmax gives row P'+L+'. Every score in this row is new because Q'+L+' is new, even when the key comes from the cache.'],['cache','Read from the KV cache:',L?'K0…K'+(L-1)+' (used inside the new dot products).':'nothing yet.'],['skip','Not computed:',L?'rows Z0…Z'+(L-1)+' and P0…P'+(L-1)+'. Row Zi uses Qi, so it was computed at S = i+1 and is never needed again. Note that Z'+L+'[0] = Q'+L+'·K0/√H is not Z0[0] = Q0·K0/√H: same key, different query.':'nothing.']]):status([['new','Computed for the new token: row Z'+L,'('+t+' dot products), then row P'+L+'.'],['redo','Recomputed:',L?'rows Z0…Z'+(L-1)+' and P0…P'+(L-1)+' ('+(L*(L+1)/2)+' dot products, identical to earlier steps, and not used for the next token).':'nothing.']]))+'<div class="rowflex">'+sgridS(t,Pfn)+op('softmax →')+pgrid(t,Pfn)+'</div>'+'<div class="note">'+sline(L)+'</div>'+flowSVG(t,kv)+det('s3','Show every dot product Q'+L+'·K_j in full',fullS(L))+'</div>'+
  sec(4,'Weighted sum of values: attention output O = P·V'+rows)+'<div class="rowflex">'+mtab('Attention output O = P·V [T, H] ('+TQ+'×'+D+')',pickR(t,'o'),lab('O',t),st)+'</div><div class="note">'+oline(L)+'</div>'+det('s4','Show all '+D+' columns of O'+L,fullO(L))+'</div>'+
  sec(5,'Output projection and first residual connection: h = X + O·W_O')+resid1(t,st)+det('s5','Show all '+D+' columns of O'+L+'·W_O and h'+L,fullR1(L))+'</div>'+
  sec(6,'Post-attention RMSNorm: m = RMSNorm(h; γ₂)'+rows)+n2.body+det('s6','Show all '+D+' columns of m'+L,n2.full)+'</div>'+
@@ -411,7 +411,7 @@ const STAGES=[
  {b:['kv'],p:['write'],w:1,c:t=>'K'+(t-1)+' and V'+(t-1)+' are appended as row '+(t-1)+' of this layer\'s KV cache; earlier rows are not recomputed.',
   x:(L,r,t)=>({i:[['K'+L,M.K[L],'T, H'],['V'+L,M.V[L],'T, H']],op:'Append as row '+L+(L?'; rows 0 to '+(L-1)+' are reused unchanged':'; the cache was empty'),o:[['K cache',M.K.slice(0,t),'S, H'],['V cache',M.V.slice(0,t),'S, H']],s:['2b']})},
  {b:['attn','kv'],p:['q','read'],r:1,c:t=>'Attention: Q'+(t-1)+' is compared with all '+t+' cached keys, and the '+t+' cached values are mixed by those weights.',
-  x:(L,r,t)=>({i:[['Q'+L,M.Q[L],'T, H'],['K cache',M.K.slice(0,t),'S, H'],['V cache',M.V.slice(0,t),'S, H']],op:'S = Q·Kᵀ / √H, P = softmax(S) over the '+t+' positions, O = P·V',m:[['S'+L,r.s,'T, S'],['P'+L,r.p,'T, S']],o:[['O'+L,r.o,'T, H']],s:['3','4']})},
+  x:(L,r,t)=>({i:[['Q'+L,M.Q[L],'T, H'],['K cache',M.K.slice(0,t),'S, H'],['V cache',M.V.slice(0,t),'S, H']],op:'Z = Q·Kᵀ / √H, P = softmax(Z) over the '+t+' positions, O = P·V',m:[['Z'+L,r.s,'T, S'],['P'+L,r.p,'T, S']],o:[['O'+L,r.o,'T, H']],s:['3','4']})},
  {b:['wo'],p:['wo'],c:()=>'Output projection W_O.',
   x:(L,r)=>({i:[['O'+L,r.o,'T, H']],op:'· W_O [H, D]'+sz(H,D),o:[['O'+L+'·W_O',r.d,'T, D']],s:['5']})},
  {b:['add1'],p:['add1','res1'],c:()=>'First residual add: h = X + O·W_O.',
