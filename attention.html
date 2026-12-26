@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The attention op, with PyTorch side by side</title>
+<style>
+/* theme, .cell, .formula, .toc: same as index.html; change both together */
+:root{--text-primary:#1f1f1f;--text-secondary:#5e5e5e;--text-muted:#878787;--border:rgba(0,0,0,.12);--bg-neutral:#efefef;--page:#ffffff;
+--new-bg:#FAEEDA;--new-fg:#633806;--new-bd:#BA7517;--cache-bg:#E1F5EE;--cache-fg:#085041;--cache-bd:#1D9E75;
+--font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--text-primary:#ececec;--text-secondary:#b3b3b3;--text-muted:#878787;--border:rgba(255,255,255,.14);--bg-neutral:#2c2c2c;--page:#191919;
+--new-bg:#633806;--new-fg:#FAEEDA;--new-bd:#EF9F27;--cache-bg:#085041;--cache-fg:#E1F5EE;--cache-bd:#5DCAA5}}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--page);color:var(--text-primary);font-family:var(--font-sans)}
+main{max-width:1240px;margin:0 auto;padding:24px 20px 48px}
+h1{font-size:22px;font-weight:500;margin:0 0 6px}
+h2{font-size:15px;font-weight:500;margin:0 0 6px;color:var(--text-primary)}
+h3{font-size:13px;font-weight:500;margin:14px 0 4px;color:var(--text-primary)}
+p{margin:0 0 8px;max-width:960px}
+a{color:var(--text-primary)}
+.lead{font-size:14px;color:var(--text-secondary);line-height:1.6;margin:0 0 16px}
+.formula{border:0.5px solid var(--border);border-radius:12px;padding:12px 16px;margin:0 0 16px;font-size:13px;line-height:1.7;color:var(--text-secondary);overflow-x:auto}
+.formula b{font-weight:500;color:var(--text-primary)}
+code,pre{font-family:var(--font-mono);color:var(--text-primary)}
+pre{font-size:12px;line-height:1.55;margin:4px 0 10px;padding:8px 12px;border-left:2px solid var(--border);overflow-x:auto}
+.toc a{text-decoration:none;border-bottom:0.5px solid var(--border)}
+.toc ol{margin:2px 0 0;padding-left:18px}
+.prev{border-left:3px solid var(--cache-bd);padding:2px 0 2px 10px;margin:0 0 10px;max-width:960px}
+table{border-collapse:collapse;margin:4px 0 10px}
+th,td{text-align:left;vertical-align:top;padding:5px 14px 5px 0;border-bottom:0.5px solid var(--border)}
+th{font-weight:500;color:var(--text-primary)}
+td pre{margin:0;padding:0;border:0}
+.cell{height:20px;width:38px;padding:0 2px;border-radius:3px;font-size:10.5px;display:flex;align-items:center;justify-content:center;font-family:var(--font-mono);border:0.5px solid var(--border);box-sizing:border-box;background:transparent;color:var(--text-primary)}
+button.cell{cursor:pointer}
+.mask{background:var(--bg-neutral);color:var(--text-muted)}
+.lit{background:var(--cache-bg);color:var(--cache-fg);border-color:var(--cache-bd)}
+.sel{background:var(--new-bg);color:var(--new-fg);border:2px solid var(--new-bd)}
+.sg{display:grid;gap:2px}
+.rowflex{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start;margin:8px 0}
+.ch{font-size:12px;line-height:20px;white-space:nowrap}
+.note{font-size:12px;font-family:var(--font-mono);line-height:1.7;overflow-wrap:anywhere}
+.ctl{display:flex;gap:16px;flex-wrap:wrap;margin:8px 0}
+select{font:inherit;color:inherit;background:var(--page);border:0.5px solid var(--text-muted);border-radius:6px;padding:2px 6px}
+svg text{font-size:12px;fill:var(--cache-fg);text-anchor:middle;dominant-baseline:central}
+svg rect{fill:var(--cache-bg);stroke:var(--cache-bd)}
+svg .q rect{fill:var(--new-bg);stroke:var(--new-bd)}
+svg .q text{fill:var(--new-fg)}
+svg line{stroke:var(--text-muted);stroke-width:1.5}
+</style>
+</head>
+<body>
+<main>
+<p><a href="index.html">← Previous page: one Llama decoder layer, with vs. without KV cache</a></p>
+<h1>The attention op, with PyTorch side by side</h1>
+<p class="lead">The previous page follows a token through a whole decoder layer. This page zooms in on the one operation inside it that mixes tokens: Q, K, V and a mask go in, O comes out. It covers what the op computes, how it extends to many heads, what it costs in prefill (all prompt tokens in one pass, T = S) and decode (one new token, T = 1), and how a real kernel computes it. PyTorch's <code>F.scaled_dot_product_attention</code> (SDPA) has exactly this boundary, so it appears next to each part.</p>
+<nav class="formula toc" id="toc"><b>Contents</b><ol>
+<li><a href="#boundary">Boundary: what goes in, what comes out</a></li>
+<li><a href="#op">The computation, step by step</a></li>
+<li><a href="#heads">Many heads and grouped-query attention (GQA)</a></li>
+<li><a href="#mask">Masks, and the is_causal trap with a KV cache</a></li>
+<li><a href="#cost-sec">Cost: prefill vs. decode</a></li>
+<li><a href="#kernel">How a kernel computes it: math vs. flash</a></li>
+<li><a href="#references">References</a></li></ol></nav>
+
+<section class="formula" id="boundary"><h2>1. Boundary: what goes in, what comes out</h2>
+<p><code>O = softmax(Q·Kᵀ/√H + mask) · V</code></p>
+<p>The mask is 0 where a query may attend and −∞ where it may not. Since exp(−∞) = 0, a masked key gets weight 0. The causal mask hides later tokens (<a href="index.html#a-s3">step 3 of the previous page</a>).</p>
+<p>The op has no learned weights. The projections W_Q, W_K, W_V happen before it, the output projection W_O after it, and in Llama the rotary position embedding (RoPE) is applied to Q and K before it. Writing the KV cache also happens before it: the op just receives K and V with S rows and does not know whether they were cached or recomputed.</p>
+<div class="prev"><b>From the previous page:</b> the letters are defined in <a href="index.html#notation">Notation</a>, and the <a href="index.html#diagram">decode-step diagram</a> shows where the Attention box sits. This op is <a href="index.html#a-s3">step 3 (scores and weights)</a> and <a href="index.html#a-s4">step 4 (weighted sum)</a> there. Its inputs come from <a href="index.html#a-s2">step 2 (projections)</a> and <a href="index.html#b-s2b">step 2b (write to the KV cache)</a>; its output goes to <a href="index.html#a-s5">step 5 (output projection)</a>.</div>
+<p>PyTorch's documentation uses other letters for the same axes. Three of them clash with this project: its N is the batch size, not the number of query heads; its L is the query length, not the number of layers; and its H is a head count, not the head dimension.</p>
+<table><tr><th>Axis</th><th>Here</th><th>PyTorch docs</th></tr>
+<tr><td>batch size</td><td><code>B</code></td><td><code>N</code></td></tr>
+<tr><td>query heads</td><td><code>N</code></td><td><code>Hq</code></td></tr>
+<tr><td>key/value heads</td><td><code>K</code></td><td><code>H</code></td></tr>
+<tr><td>query length</td><td><code>T</code></td><td><code>L</code></td></tr>
+<tr><td>key/value length</td><td><code>S</code></td><td><code>S</code></td></tr>
+<tr><td>head dimension</td><td><code>H</code></td><td><code>E</code> (<code>Ev</code> for the value)</td></tr></table>
+<table><tr><th>Tensor</th><th>Shape SDPA expects</th><th>Argument</th></tr>
+<tr><td>Q</td><td><code>[B, N, T, H]</code></td><td><code>query</code></td></tr>
+<tr><td>K, V</td><td><code>[B, K, S, H]</code></td><td><code>key</code>, <code>value</code></td></tr>
+<tr><td>mask</td><td>broadcastable to <code>[B, N, T, S]</code></td><td><code>attn_mask</code>, or <code>is_causal=True</code></td></tr>
+<tr><td>O</td><td><code>[B, N, T, H]</code></td><td>return value</td></tr></table>
+<p>As on the previous page, K is both the key tensor and the number of key/value heads. Inside <code>[...]</code> and in formulas such as N/K it is the count; the code below calls the count <code>K_heads</code>.</p>
+</section>
+
+<section class="formula" id="op"><h2>2. The computation, step by step</h2>
+<div class="prev"><b>From the previous page:</b> Q, K and V below are the same numbers as there with S = 4 and no cache (T = S = 4, one head, H = 10), so O matches its <a href="index.html#a-s4">step 4</a> once you move that page's slider to S = 4 (it opens at S = 3). For what scores and weights mean, see <a href="index.html#a-s3">step 3</a>. With a cache only the last row of Q is passed in (<a href="index.html#b-s3">step 3 with KV cache</a>).</div>
+<p><b>Click any cell of O</b> to see what it reads: one row of Q, every unmasked row of K, and one column of V.</p>
+<div id="op-grids"></div>
+<div class="note" id="op-detail" aria-live="polite"></div>
+<h3>The same thing as loops and as PyTorch</h3>
+<p><code>allowed</code> is the mask written as True/False: True where the query may attend.</p>
+<table><tr><th>Step</th><th>Loops, for one head</th><th>PyTorch</th></tr>
+<tr><td>Scores, scaled</td><td><pre>for i in range(T):
+  for j in range(S):
+    Z[i][j] = sum(Q[i][d] * K[j][d] for d in range(H)) / sqrt(H)</pre></td><td><pre>Z = Q @ K.transpose(-2, -1) / math.sqrt(H)</pre></td></tr>
+<tr><td>Mask</td><td><pre>    if not allowed[i][j]: Z[i][j] = -inf</pre></td><td><pre>Z = Z.masked_fill(~allowed, -math.inf)</pre></td></tr>
+<tr><td>Softmax</td><td><pre>  m = max(Z[i])
+  e = [exp(z - m) for z in Z[i]]
+  P[i] = [x / sum(e) for x in e]</pre></td><td><pre>P = torch.softmax(Z, dim=-1)</pre></td></tr>
+<tr><td>Weighted sum</td><td><pre>  for d in range(H):
+    O[i][d] = sum(P[i][j] * V[j][d] for j in range(S))</pre></td><td><pre>O = P @ V</pre></td></tr></table>
+<p>Subtracting the row maximum does not change the result, since it cancels in the division, but it keeps <code>exp</code> from overflowing.</p>
+<p>All of it is one call. This runs as is:</p>
+<pre class="py run">import math, torch, torch.nn.functional as F
+
+B, N, T, H = 1, 2, 4, 8
+S = T                                              # no cache
+Q, K, V = (torch.randn(B, N, T, H) for _ in range(3))
+allowed = torch.ones(T, S, dtype=torch.bool).tril()   # True = may attend
+
+Z = Q @ K.transpose(-2, -1) / math.sqrt(H)         # [B, N, T, S]
+Z = Z.masked_fill(~allowed, -math.inf)
+P = torch.softmax(Z, dim=-1)                       # each row sums to 1
+O = P @ V                                          # [B, N, T, H]
+
+assert torch.allclose(O, F.scaled_dot_product_attention(Q, K, V, is_causal=True), atol=1e-5)</pre>
+</section>
+
+<section class="formula" id="heads"><h2>3. Many heads and grouped-query attention (GQA)</h2>
+<div class="prev"><b>From the previous page:</b> it uses a single head (N = K = 1) and lists multiple heads as <a href="index.html#formulas">left out on purpose</a>. This section fills that gap.</div>
+<p>With N query heads, the op above runs N times independently, each on its own Q, K and V of head dimension H. The heads only meet afterwards, in the <a href="index.html#a-s5">output projection W_O</a>.</p>
+<p>Each head has its own projection weights, so it can weight the tokens differently. In <a href="index.html#a-s2">step 2 of the previous page</a>, W_Q is <code>[D, N, H]</code> and W_K, W_V are <code>[D, K, H]</code>, usually with N·H = D. In practice one matrix multiply produces all heads, and the result x of shape <code>[B, T, N·H]</code> is split with <code>x.view(B, T, N, H).transpose(1, 2)</code>, because SDPA wants the head axis before the length axis.</p>
+<p>GQA lets several query heads share one key/value head: K &lt; N, and each key/value head serves G = N/K query heads. K = N is standard multi-head attention, K = 1 is multi-query attention. The amount of computation inside the op does not change, but the KV cache shrinks by a factor of G.</p>
+<div class="ctl"><label>Key/value heads K (N = 8 query heads) <select id="gK"><option>8</option><option>4</option><option selected>2</option><option>1</option></select></label></div>
+<div id="gqa"></div>
+<p>In PyTorch, pass key and value tensors with only K heads and set <code>enable_gqa=True</code>. The result is the same as repeating each key/value head G times in a row. Use <code>repeat_interleave</code> (0,0,1,1), not <code>repeat</code> (0,1,0,1), which pairs query heads with the wrong keys. Repeating them yourself makes a temporary copy G times larger, so prefer the flag.</p>
+<pre class="py run">import torch, torch.nn.functional as F
+
+B, N, K_heads, T, S, H = 1, 8, 2, 1, 5, 16
+Q = torch.randn(B, N, T, H)
+K, V = torch.randn(B, K_heads, S, H), torch.randn(B, K_heads, S, H)
+
+shared   = F.scaled_dot_product_attention(Q, K, V, enable_gqa=True)
+G = N // K_heads
+repeated = F.scaled_dot_product_attention(Q, K.repeat_interleave(G, dim=1), V.repeat_interleave(G, dim=1))
+assert torch.allclose(shared, repeated, atol=1e-5)</pre>
+<p>PyTorch 2.15 still documents <code>enable_gqa</code> as experimental.</p>
+</section>
+
+<section class="formula" id="mask"><h2>4. Masks, and the is_causal trap with a KV cache</h2>
+<div class="prev"><b>From the previous page:</b> <a href="index.html#b-s3">step 3 with KV cache</a> shows that a single new token needs no mask: it is the last token, so everything in the cache is in its past.</div>
+<p><code>is_causal=True</code> aligns its triangle to the <b>upper left</b> corner: query row i may see key columns 0 to i. That is right when T = S. With a cache the T query rows are the <b>last</b> T positions, so row i must see columns 0 to i + (S − T). With T = 1 and S &gt; 1, <code>is_causal=True</code> silently lets the new token see only the first key.</p>
+<div class="ctl"><label>T (query rows) <select id="mT"><option selected>1</option><option>2</option><option>3</option><option>5</option></select></label><label>S (key rows) <select id="mS"><option selected>5</option><option>6</option><option>8</option></select></label></div>
+<div class="rowflex" id="masks"></div>
+<table><tr><th>Situation</th><th>What to pass</th></tr>
+<tr><td>Prefill or no cache, T = S</td><td><code>is_causal=True</code></td></tr>
+<tr><td>Decode one token, T = 1</td><td>nothing</td></tr>
+<tr><td>Several new tokens on top of a cache, 1 &lt; T &lt; S (a long prompt processed in chunks, or the next user message in a chat)</td><td><code>attn_mask=torch.ones(T, S, dtype=torch.bool).tril(diagonal=S - T)</code></td></tr></table>
+<p>This assumes one sequence without padding. In a boolean <code>attn_mask</code>, <code>True</code> means "may attend"; the <code>key_padding_mask</code> of <code>nn.MultiheadAttention</code> means the opposite. A float mask is added to the scores instead. Passing both <code>attn_mask</code> and <code>is_causal=True</code> is an error.</p>
+<pre class="py run">import torch, torch.nn.functional as F
+
+Q = torch.randn(1, 1, 1, 8)                        # one new token
+K, V = torch.randn(1, 1, 5, 8), torch.randn(1, 1, 5, 8)   # five cached rows
+
+wrong = F.scaled_dot_product_attention(Q, K, V, is_causal=True)
+right = F.scaled_dot_product_attention(Q, K, V)
+assert torch.allclose(wrong, V[:, :, :1])          # just the first value row
+assert not torch.allclose(wrong, right)</pre>
+</section>
+
+<section class="formula" id="cost-sec"><h2>5. Cost: prefill vs. decode</h2>
+<div class="prev"><b>From the previous page:</b> <a href="index.html#panel-a">without a cache</a> T = S at every step; <a href="index.html#panel-b">with a cache</a> T = 1. Prefill is one pass with T = S that fills the cache. The size of K and V below is the cache shape from <a href="index.html#b-s2b">step 2b</a> for one layer.</div>
+<p>Both matrix products do T·S·H multiply-adds per query head, so together they cost <code>4·T·S·N·H</code> floating-point operations (FLOPs), counting a multiply and an add separately. The inputs K and V hold <code>2·S·K·H</code> numbers, which is the least the op must read. Dividing the two gives the most work it can do per number read: <code>2·T·N/K</code>.</p>
+<div class="ctl"><label>T <select id="cT"><option value="1" selected>1 (decode)</option><option value="S">S (prefill)</option></select></label>
+<label>S <select id="cS"><option>128</option><option selected>1024</option><option>8192</option><option>32768</option></select></label>
+<label>N <select id="cN"><option>8</option><option selected>32</option><option>64</option></select></label>
+<label>K <select id="cK"><option>1</option><option selected>8</option><option value="N">N</option></select></label>
+<label>H <select id="cH"><option>64</option><option selected>128</option></select></label></div>
+<div id="cost" aria-live="polite"></div>
+<p>In <b>prefill</b> every K and V number is reused by T queries, so the work per number read is large and the op is usually limited by compute speed. In <b>decode</b> each cached number is used for only 2·N/K operations, whatever S is. Processors can typically do far more arithmetic than that in the time it takes to load a number, so decode attention is usually limited by memory bandwidth. Batching more sequences does not help this op, because each sequence brings its own cache. GQA can help, because it shrinks what has to be read, provided the kernel loads a shared key/value head once for all G query heads, not once per query head or after copying it.</p>
+<p>The counts are for one layer and one sequence. They leave out softmax and scaling, and treat masked scores as computed; a kernel that skips them does about half the work in prefill.</p>
+</section>
+
+<section class="formula" id="kernel"><h2>6. How a kernel computes it: math vs. flash</h2>
+<p>A kernel is the routine that actually runs the op on a CPU or GPU. The literal version ("math") runs each step separately and stores the whole score matrix, <code>[T, S]</code> per head. In prefill that grows with S², and it costs time as well as memory, because the matrix must be written out and read back. A fused kernel does all steps in one routine. FlashAttention-style fused kernels never store the full matrix: they process a block of queries against a block of keys at a time, add its contribution to O, and discard the scores. They are exact methods, not approximations; only floating-point rounding differs.</p>
+<p>The difficulty is softmax, which seems to need the maximum and sum of the full row first. The solution is to keep a running maximum m and sum s, and rescale what has been accumulated whenever the maximum grows. Earlier terms used exp(z − m), and exp(z − m_new) = exp(z − m)·exp(m − m_new), so multiplying by r = exp(m − m_new) corrects them all at once. In the first block m = −∞, so r = 0 and nothing is carried over. Masked keys are skipped or get z = −∞.</p>
+<pre>m = -inf;  s = 0;  acc = [0] * H                 # one query row
+for each block of keys/values (Kb, Vb):
+    z     = q @ Kb.T / sqrt(H)                    # only this block's scores
+    m_new = max(m, max(z))
+    e     = exp(z - m_new)
+    r     = exp(m - m_new)                        # rescale the earlier blocks
+    acc   = acc * r + e @ Vb
+    s     = s * r + sum(e)
+    m     = m_new
+o = acc / s</pre>
+<div class="ctl"><label>Keys per block (last token of the example in section 2, S = 4) <select id="bk"><option>1</option><option selected>2</option><option>3</option></select></label></div>
+<div id="blk"></div>
+<p>The final row equals O3 in <a href="#op">section 2</a> and in <a href="index.html#b-s4">step 4 of the previous page</a> (slider at S = 4), whatever the block size.</p>
+<h3>Which kernel PyTorch runs</h3>
+<p>The same SDPA call selects an implementation (backend) from the device and the inputs:</p>
+<table><tr><th><code>SDPBackend</code></th><th>What it does</th></tr>
+<tr><td><code>MATH</code></td><td>Computes the formula literally and stores the full score matrix. The fallback when no fused kernel supports the inputs, unless it has been disabled.</td></tr>
+<tr><td><code>FLASH_ATTENTION</code></td><td>One fused, blocked kernel. Available on CPU too.</td></tr>
+<tr><td><code>EFFICIENT_ATTENTION</code></td><td>Memory-efficient attention, another fused kernel. Not implemented on CPU.</td></tr></table>
+<p>There are also <code>CUDNN_ATTENTION</code>, a fused kernel for NVIDIA GPUs, and <code>OVERRIDEABLE</code>, a hook for other devices.</p>
+<p>The CPU flash kernel in PyTorch 2.15 uses blocks of up to 512 keys and 32, 64 or 256 queries, depending on T. Each thread's score buffer is therefore at most 256 × 512, however long the sequence is. To force one backend, for example to compare them:</p>
+<pre class="py run">import torch, torch.nn.functional as F
+from torch.nn.attention import sdpa_kernel, SDPBackend
+
+Q, K, V = (torch.randn(1, 4, 900, 16) for _ in range(3))
+with sdpa_kernel(SDPBackend.MATH):
+    a = F.scaled_dot_product_attention(Q, K, V, is_causal=True)
+with sdpa_kernel(SDPBackend.FLASH_ATTENTION):
+    b = F.scaled_dot_product_attention(Q, K, V, is_causal=True)
+assert torch.allclose(a, b, atol=1e-5)             # equal up to rounding</pre>
+<p>In decode (T = 1) the score matrix is a single row, so avoiding it saves little. What remains is reading the cache, as <a href="#cost-sec">section 5</a> shows.</p>
+</section>
+
+<section class="formula" id="references"><h2>References</h2>
+<p>PyTorch, <a href="https://docs.pytorch.org/docs/2.15/generated/torch.nn.functional.scaled_dot_product_attention.html">scaled_dot_product_attention</a> and <a href="https://docs.pytorch.org/docs/2.15/generated/torch.nn.attention.sdpa_kernel.html">sdpa_kernel</a> documentation; CPU kernel source: <a href="https://github.com/pytorch/pytorch/blob/v2.15.0/aten/src/ATen/native/cpu/FlashAttentionKernel.cpp">FlashAttentionKernel.cpp, v2.15.0</a>.</p>
+<p>Dao et al., <a href="https://arxiv.org/abs/2205.14135">FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness</a>, 2022.</p>
+<p>Ainslie et al., <a href="https://arxiv.org/abs/2305.13245">GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints</a>, 2023.</p>
+<p>The notation follows <i>How To Scale Your Model</i>; see the <a href="index.html#references">references of the previous page</a>.</p>
+</section>
+</main>
+<script>
+// Same seed and draw order as index.html, so Q, K, V are the previous page's numbers.
+const D=10,H=D,S=4,EPS=1e-5;
+function rng(seed){return()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const r=rng(20261217),pick=a=>a[Math.floor(r()*a.length)];
+const gen=(n,m,vals)=>Array.from({length:n},()=>Array.from({length:m},()=>pick(vals)));
+const E=gen(16,D,[0,1]),WQ=gen(D,D,[-1,0,0,1]),WK=gen(D,D,[-1,0,0,1]),WV=gen(D,D,[-1,0,0,1]);
+gen(D,D,[-1,0,0,0,1]); // W_O: unused here, drawn to keep the order
+const G1=gen(1,D,[0.5,1,1.5])[0];
+const dot=(a,b)=>a.reduce((s,v,k)=>s+v*b[k],0),sum=a=>a.reduce((x,y)=>x+y,0);
+const mm=(a,B)=>B[0].map((_,j)=>dot(a,B.map(rw=>rw[j])));
+const A=[3,7,1,5].map(id=>{const x=E[id],q=Math.sqrt(dot(x,x)/D+EPS);return x.map((v,i)=>v/q*G1[i])});
+const Q=A.map(a=>mm(a,WQ)),K=A.map(a=>mm(a,WK)),V=A.map(a=>mm(a,WV));
+const Z=Q.map((q,i)=>K.map((k,j)=>j>i?-Infinity:dot(q,k)/Math.sqrt(H)));
+const P=Z.map(z=>{const m=Math.max(...z),e=z.map(v=>Math.exp(v-m)),s=sum(e);return e.map(v=>v/s)});
+const O=P.map(p=>mm(p,V));
+
+const $=id=>document.getElementById(id),seq=n=>[...Array(n).keys()];
+const f=v=>{if(v===-Infinity)return'−∞';const s=v.toFixed(2);return s==='-0.00'?'0.00':s};
+const par=v=>f(v)[0]==='-'?'('+f(v)+')':f(v);
+const grid=(title,name,M,cls,cell)=>'<div><div class="ch">'+title+'</div><div class="sg" style="grid-template-columns:26px repeat('+M[0].length+',38px)">'+
+ M.map((rw,i)=>'<div class="ch">'+name+i+'</div>'+rw.map((v,j)=>cell?cell(v,i,j):'<div class="cell '+cls(i,j)+'">'+f(v)+'</div>').join('')).join('')+'</div></div>';
+
+let sel=[S-1,0];
+function drawOp(){const [i,d]=sel,past=j=>j<=i;
+ const tri=(a,b)=>b>a?'mask':a===i?'lit':'';
+ $('op-grids').innerHTML='<div class="rowflex">'+grid('Queries Q [T, H]','Q',Q,a=>a===i?'lit':'')+grid('Keys K [S, H]','K',K,a=>past(a)?'lit':'')+'</div><div class="rowflex">'+
+  grid('Scores Z [T, S], masked','Z',Z,tri)+grid('Weights P [T, S]','P',P,tri)+grid('Values V [S, H]','V',V,(a,b)=>past(a)&&b===d?'lit':'')+'</div><div class="rowflex">'+
+  grid('Output O = P·V [T, H] (click a cell)','O',O,null,(v,a,b)=>'<button class="cell '+(a===i&&b===d?'sel':'')+'" data-o="'+a+','+b+'" aria-pressed="'+(a===i&&b===d)+'" aria-label="O'+a+' column '+b+', '+f(v)+'">'+f(v)+'</button>')+'</div>';
+ const js=seq(i+1);
+ $('op-detail').innerHTML='Z'+i+'[j] = Q'+i+'·Kj/√'+H+' = ['+js.map(j=>f(Z[i][j])).join(', ')+'] for j = 0'+(i?' to '+i:'')+'<br>P'+i+' = softmax(Z'+i+') = ['+js.map(j=>f(P[i][j])).join(', ')+']<br>'+
+  'O'+i+'['+d+'] = Σ_j P'+i+'[j]·Vj['+d+'] = '+js.map(j=>f(P[i][j])+'·'+par(V[j][d])).join(' + ')+' = <b>'+f(O[i][d])+'</b> (terms shown rounded)'}
+$('op-grids').onclick=e=>{const b=e.target.closest('[data-o]');if(!b)return;sel=b.dataset.o.split(',').map(Number);drawOp();$('op-grids').querySelector('.sel').focus({preventScroll:true})};
+
+function drawGqa(){const n=8,k=+$('gK').value,g=n/k,qx=i=>40+i*80,kx=j=>40+(j*g+(g-1)/2)*80;
+ const box=(x,y,t)=>'<rect x="'+(x-30)+'" y="'+y+'" width="60" height="28" rx="6"/><text x="'+x+'" y="'+(y+14)+'">'+t+'</text>';
+ $('gqa').innerHTML='<svg viewBox="0 0 640 140" style="width:100%;max-width:640px;display:block" role="img" aria-label="'+n+' query heads share '+k+' key/value heads, '+g+' per key/value head">'+
+  seq(n).map(i=>{const j=Math.floor(i/g);return'<line data-k="'+j+'" x1="'+qx(i)+'" y1="34" x2="'+kx(j)+'" y2="100"/>'}).join('')+
+  '<g class="q">'+seq(n).map(i=>box(qx(i),6,'Q '+i)).join('')+'</g>'+seq(k).map(j=>box(kx(j),100,'K,V '+j)).join('')+'</svg>'+
+  '<p>G = N/K = '+g+'. Cache per layer: 2·S·K·H = '+(2*k)+'·S·H numbers'+(g>1?', '+g+'× smaller than with K = N.':'.')+'</p>'}
+
+function drawMasks(){const s=+$('mS').value,t=+$('mT').value;
+ const one=(title,off)=>{const ok=(i,j)=>j<=i+off,bits=seq(t).map(i=>seq(s).map(j=>+ok(i,j)).join('')).join('');
+  return'<div data-m="'+bits+'"><div class="ch">'+title+'</div><div class="sg" style="grid-template-columns:64px repeat('+s+',38px)">'+seq(t).map(i=>'<div class="ch">token '+(s-t+i)+'</div>'+seq(s).map(j=>'<div class="cell '+(ok(i,j)?'lit':'mask')+'">'+(ok(i,j)?'K'+j:'−∞')+'</div>').join('')).join('')+'</div></div>'};
+ $('masks').innerHTML=one('What is_causal=True gives',0)+one(t===s?'What is needed (the same, because T = S)':'What is needed',s-t)}
+
+function drawCost(){const s=+$('cS').value,n=+$('cN').value,h=+$('cH').value,k=$('cK').value==='N'?n:+$('cK').value,t=$('cT').value==='S'?s:1;
+ const x=v=>v.toLocaleString('en-US'),fl=4*t*s*n*h,rd=2*s*k*h;
+ $('cost').innerHTML='<table><tr><th>Quantity</th><th>Formula</th><th>Value</th></tr>'+
+ [['FLOPs','4·T·S·N·H',x(fl)],['K and V numbers read (minimum)','2·S·K·H',x(rd)],['FLOPs per number read (maximum)','2·T·N/K',x(fl/rd)],['Scores, if all are stored','T·S·N',x(t*s*n)]].map(a=>'<tr><td>'+a[0]+'</td><td><code>'+a[1]+'</code></td><td><code>'+a[2]+'</code></td></tr>').join('')+'</table>'}
+
+function blocked(i,b){let m=-Infinity,s=0,acc=Array(H).fill(0);const steps=[];
+ for(let n=0;n<=i;n+=b){const js=seq(i+1).slice(n,n+b),z=js.map(j=>dot(Q[i],K[j])/Math.sqrt(H)),mn=Math.max(m,...z),e=z.map(v=>Math.exp(v-mn)),rs=Math.exp(m-mn);
+  acc=acc.map((v,d)=>v*rs+sum(js.map((j,q)=>e[q]*V[j][d])));s=s*rs+sum(e);m=mn;steps.push({js,z,m,rs,s,a0:acc[0]})}
+ return{steps,out:acc.map(v=>v/s)}}
+function drawBlk(){const {steps,out}=blocked(S-1,+$('bk').value);
+ $('blk').innerHTML='<table><tr><th>Keys in block</th><th>Scores z</th><th>Running max m</th><th>Rescale r</th><th>Running sum s</th><th>acc[0]</th></tr>'+
+ steps.map(t=>'<tr>'+[t.js.map(j=>'K'+j).join(', '),t.z.map(f).join(', '),f(t.m),f(t.rs),f(t.s),f(t.a0)].map(v=>'<td><code>'+v+'</code></td>').join('')+'</tr>').join('')+'</table><div class="note">o = acc / s = ['+out.map(f).join(', ')+']</div>'}
+
+[[['gK'],drawGqa],[['mT','mS'],drawMasks],[['cT','cS','cN','cK','cH'],drawCost],[['bk'],drawBlk]].forEach(([ids,fn])=>{ids.forEach(i=>$(i).addEventListener('change',fn));fn()});
+drawOp();
+</script>
+</body>
+</html>
