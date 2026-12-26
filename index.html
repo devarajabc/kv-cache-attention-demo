@@ -370,9 +370,7 @@ function flowSVG(t,kv){
  const sx=764,sy=top+L*RH/2+BH/2; // + sits on the middle of the V rows; the weights are already printed as "w ×"
  g+='<path class="ln" d="M732 '+(top+BH/2)+'V'+(yb-BH/2)+'"/>'+ar(732,sy,sx-15,sy)+
   '<g class="dn d-gray"><circle cx="'+sx+'" cy="'+sy+'" r="13"/><text x="'+sx+'" y="'+sy+'">+</text></g>'+ar(sx+13,sy,800,sy)+
-  bx('d-purple',802,sy-BH/2,80,BH,sb('O',L))+
-  // without a cache (T = S) step 4 also recomputes the old rows of O; this diagram follows only row L
-  (!kv&&L?lb(842,sy+BH/2+15,(L===1?sb('O',0):sb('O',0)+'<tspan dy="-3">…</tspan>'+sb('O',L-1))+'<tspan dy="-3"> also recomputed (step 4)</tspan>'):'')+'</svg>';
+  bx('d-purple',802,sy-BH/2,80,BH,sb('O',L))+'</svg>';
  const legend='<div class="legend" style="margin:0 0 4px"><span><span class="cell new"></span>computed this step</span>'+(kv?'<span><span class="cell cache"></span>read from KV cache</span>':'<span><span class="cell redo"></span>recomputed (no cache)</span>')+'</div>';
  return '<div class="sub">K sets the weights, V supplies what is added; steps 1 to 4 below compute each part</div>'+legend+g}
 function cum(t,g){let s=0;for(let k=1;k<=t;k++)s+=g(k);return s}
