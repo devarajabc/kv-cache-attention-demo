@@ -1,6 +1,8 @@
-# One Llama decoder layer: with vs. without KV cache
+# KV cache and attention, step by step
 
-An interactive page that walks through one Llama-style decoder layer as the sequence grows from 1 to 10 tokens, comparing decoding without a KV cache and with one.
+`index.html` is the home page and links to two interactive pages: `decode.html` and `attention.html`.
+
+The first page, `decode.html`, walks through one Llama-style decoder layer as the sequence grows from 1 to 10 tokens, comparing decoding without a KV cache and with one.
 
 Toy sizes on the first page, in the notation of [How To Scale Your Model](https://jax-ml.github.io/scaling-book/transformers/) (see References): V = 16 (vocab), D = 10 (d_model), one attention head (N = K = 1) with H = 10 (d_k = d_v), MLP hidden dimension F = 16 (d_ff). B = 1; T is the number of query rows (T = S without a KV cache, T = 1 with one) and S is the number of tokens so far (the slider, 1 to 10). Shapes in the page use the book's letters, e.g. `W_Q [D, H]`, `Q [T, H]`, `K [T, H]`, `P [T, S]`. Weights come from a fixed random seed.
 
@@ -23,7 +25,7 @@ Left out of this page on purpose: rotary position embedding (RoPE), multiple hea
 
 The numbers were checked against an independent NumPy implementation of the same layer, and the KV-cache decode path was checked to match full recomputation at every step.
 
-A second page, `attention.html`, zooms in on the attention op (steps 3 and 4) next to PyTorch's `F.scaled_dot_product_attention`: tensor shapes, the computation on the same Q, K, V numbers, multiple heads and grouped-query attention, the `is_causal` trap with a KV cache, prefill vs. decode cost, and how blocked (flash) kernels work. It links back to the first page for notation and step details.
+The second page, `attention.html`, zooms in on the attention op (steps 3 and 4) next to PyTorch's `F.scaled_dot_product_attention`: tensor shapes, the computation on the same Q, K, V numbers, multiple heads and grouped-query attention, the `is_causal` trap with a KV cache, prefill vs. decode cost, and how blocked (flash) kernels work. It links back to the first page for notation and step details.
 
 Open `index.html` in a browser. No build step or dependencies.
 
