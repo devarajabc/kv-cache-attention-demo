@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The attention op, with PyTorch side by side</title>
 <style>
-/* theme, .cell, .formula, .toc: same as index.html; change both together */
+/* theme colors: same as index.html, change both together */
 :root{--text-primary:#1f1f1f;--text-secondary:#5e5e5e;--text-muted:#878787;--border:rgba(0,0,0,.12);--bg-neutral:#efefef;--page:#ffffff;
 --new-bg:#FAEEDA;--new-fg:#633806;--new-bd:#BA7517;--cache-bg:#E1F5EE;--cache-fg:#085041;--cache-bd:#1D9E75;
 --font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
@@ -25,6 +25,7 @@ a{color:var(--text-primary)}
 .formula b{font-weight:500;color:var(--text-primary)}
 code,pre{font-family:var(--font-mono);color:var(--text-primary)}
 pre{font-size:12px;line-height:1.55;margin:4px 0 10px;padding:8px 12px;border-left:2px solid var(--border);overflow-x:auto}
+math{font-family:"Latin Modern Math","STIX Two Math","Cambria Math",math;font-size:20px;color:var(--text-primary);margin:10px 0 14px;max-width:960px}
 .toc a{text-decoration:none;border-bottom:0.5px solid var(--border)}
 .toc ol{margin:2px 0 0;padding-left:18px}
 .prev{border-left:3px solid var(--cache-bd);padding:2px 0 2px 10px;margin:0 0 10px;max-width:960px}
@@ -32,9 +33,9 @@ table{border-collapse:collapse;margin:4px 0 10px}
 th,td{text-align:left;vertical-align:top;padding:5px 14px 5px 0;border-bottom:0.5px solid var(--border)}
 th{font-weight:500;color:var(--text-primary)}
 td pre{margin:0;padding:0;border:0}
-.cell{height:20px;width:38px;padding:0 2px;border-radius:3px;font-size:10.5px;display:flex;align-items:center;justify-content:center;font-family:var(--font-mono);border:0.5px solid var(--border);box-sizing:border-box;background:transparent;color:var(--text-primary)}
+.cell{height:20px;width:38px;padding:0;border-radius:3px;font-size:10px;display:flex;align-items:center;justify-content:center;font-family:var(--font-mono);border:0.5px solid var(--border);box-sizing:border-box;background:transparent;color:var(--text-primary)}
 button.cell{cursor:pointer}
-.mask{background:var(--bg-neutral);color:var(--text-muted)}
+.mask{background:var(--bg-neutral);color:var(--text-secondary)}
 .lit{background:var(--cache-bg);color:var(--cache-fg);border-color:var(--cache-bd)}
 .sel{background:var(--new-bg);color:var(--new-fg);border:2px solid var(--new-bd)}
 .sg{display:grid;gap:2px}
@@ -65,7 +66,7 @@ svg line{stroke:var(--text-muted);stroke-width:1.5}
 <li><a href="#references">References</a></li></ol></nav>
 
 <section class="formula" id="boundary"><h2>1. Boundary: what goes in, what comes out</h2>
-<p><code>O = softmax(Q·Kᵀ/√H + mask) · V</code></p>
+<math display="block"><semantics><mrow><mi>O</mi><mo>=</mo><mi>softmax</mi><mspace width="0.17em"/><mrow><mo stretchy="true">(</mo><mfrac><mrow><mi>Q</mi><msup><mi>K</mi><mo>⊤</mo></msup></mrow><msqrt><mi>H</mi></msqrt></mfrac><mo>+</mo><mtext>mask</mtext><mo stretchy="true">)</mo></mrow><mspace width="0.17em"/><mi>V</mi></mrow><annotation encoding="application/x-tex">O = \operatorname{softmax}\left(\frac{QK^\top}{\sqrt{H}} + \text{mask}\right) V</annotation></semantics></math>
 <p>The mask is 0 where a query may attend and −∞ where it may not. Since exp(−∞) = 0, a masked key gets weight 0. The causal mask hides later tokens (<a href="index.html#a-s3">step 3 of the previous page</a>).</p>
 <p>The op has no learned weights. The projections W_Q, W_K, W_V happen before it, the output projection W_O after it, and in Llama the rotary position embedding (RoPE) is applied to Q and K before it. Writing the KV cache also happens before it: the op just receives K and V with S rows and does not know whether they were cached or recomputed.</p>
 <div class="prev"><b>From the previous page:</b> the letters are defined in <a href="index.html#notation">Notation</a>, and the <a href="index.html#diagram">decode-step diagram</a> shows where the Attention box sits. This op is <a href="index.html#a-s3">step 3 (scores and weights)</a> and <a href="index.html#a-s4">step 4 (weighted sum)</a> there. Its inputs come from <a href="index.html#a-s2">step 2 (projections)</a> and <a href="index.html#b-s2b">step 2b (write to the KV cache)</a>; its output goes to <a href="index.html#a-s5">step 5 (output projection)</a>.</div>
@@ -253,7 +254,7 @@ $('op-grids').onclick=e=>{const b=e.target.closest('[data-o]');if(!b)return;sel=
 
 function drawGqa(){const n=8,k=+$('gK').value,g=n/k,qx=i=>40+i*80,kx=j=>40+(j*g+(g-1)/2)*80;
  const box=(x,y,t)=>'<rect x="'+(x-30)+'" y="'+y+'" width="60" height="28" rx="6"/><text x="'+x+'" y="'+(y+14)+'">'+t+'</text>';
- $('gqa').innerHTML='<svg viewBox="0 0 640 140" style="width:100%;max-width:640px;display:block" role="img" aria-label="'+n+' query heads share '+k+' key/value heads, '+g+' per key/value head">'+
+ $('gqa').innerHTML='<svg viewBox="0 0 640 140" style="width:100%;min-width:560px;max-width:640px;display:block" role="img" aria-label="'+n+' query heads share '+k+' key/value heads, '+g+' per key/value head">'+
   seq(n).map(i=>{const j=Math.floor(i/g);return'<line data-k="'+j+'" x1="'+qx(i)+'" y1="34" x2="'+kx(j)+'" y2="100"/>'}).join('')+
   '<g class="q">'+seq(n).map(i=>box(qx(i),6,'Q '+i)).join('')+'</g>'+seq(k).map(j=>box(kx(j),100,'K,V '+j)).join('')+'</svg>'+
   '<p>G = N/K = '+g+'. Cache per layer: 2·S·K·H = '+(2*k)+'·S·H numbers'+(g>1?', '+g+'× smaller than with K = N.':'.')+'</p>'}
