@@ -366,7 +366,7 @@ function flowSVG(t,kv){
  const y1=yb+30,y2=yb+56,s0=kv?yb:yb+6;
  g+=pa('M55 '+s0+'V'+y1+'H124',1)+lb(90,y1-5,'·'+sb('W','Q'),0,1)+bx('d-amber',126,y1-12,44,24,sb('Q',L))+
   pa('M170 '+y1+'H357V'+(yb+8))+lb(349,y1-6,'same '+sb('Q',L)+'<tspan dy="-3"> for every row</tspan>','end')+
-  pa('M35 '+s0+'V'+y2+'H685V'+(s0+2),kv)+lb(240,y2-5,'·'+sb('W','V'),0,kv); // without a cache W_V also recomputes the old rows: gray
+  pa('M35 '+s0+'V'+y2+'H685V'+(s0+2),1)+lb(240,y2-5,'·'+sb('W','V'),0,1); // new colour in both panels: it always yields V_L
  const sx=764,sy=top+L*RH/2+BH/2; // + sits on the middle of the V rows; the weights are already printed as "w ×"
  g+='<path class="ln" d="M732 '+(top+BH/2)+'V'+(yb-BH/2)+'"/>'+ar(732,sy,sx-15,sy)+
   '<g class="dn d-gray"><circle cx="'+sx+'" cy="'+sy+'" r="13"/><text x="'+sx+'" y="'+sy+'">+</text></g>'+ar(sx+13,sy,800,sy)+
