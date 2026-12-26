@@ -4,141 +4,30 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>One Llama decoder layer: with vs. without KV cache</title>
-<style>
-:root{--text-primary:#1f1f1f;--text-secondary:#5e5e5e;--text-muted:#878787;--border:rgba(0,0,0,.12);--bg-neutral:#efefef;--page:#ffffff;
---new-bg:#FAEEDA;--new-fg:#633806;--new-bd:#BA7517;--redo-bg:#FAECE7;--redo-fg:#712B13;--redo-bd:#D85A30;--cache-bg:#E1F5EE;--cache-fg:#085041;--cache-bd:#1D9E75;
---font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;--font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-@media (prefers-color-scheme:dark){:root{--text-primary:#ececec;--text-secondary:#b3b3b3;--text-muted:#878787;--border:rgba(255,255,255,.14);--bg-neutral:#2c2c2c;--page:#191919;
---new-bg:#633806;--new-fg:#FAEEDA;--new-bd:#EF9F27;--redo-bg:#712B13;--redo-fg:#FAECE7;--redo-bd:#F0997B;--cache-bg:#085041;--cache-fg:#E1F5EE;--cache-bd:#5DCAA5}}
-body{margin:0;background:var(--page);color:var(--text-primary);font-family:var(--font-sans)}
-main{max-width:1240px;margin:0 auto;padding:24px 20px 48px}
-h1{font-size:22px;font-weight:500;margin:0 0 6px}
-.lead{font-size:14px;color:var(--text-secondary);line-height:1.6;margin:0 0 16px}
-button{font:inherit;font-size:14px;padding:6px 14px;border-radius:8px;border:0.5px solid var(--text-muted);background:transparent;color:var(--text-primary);cursor:pointer}
-.cell{height:20px;padding:0 2px;border-radius:3px;font-size:10.5px;display:flex;align-items:center;justify-content:center;font-family:var(--font-mono);border:0.5px solid var(--border);box-sizing:border-box}
-.new{background:var(--new-bg);color:var(--new-fg);border-color:var(--new-bd)}
-.redo{background:var(--redo-bg);color:var(--redo-fg);border-color:var(--redo-bd)}
-.cache{background:var(--cache-bg);color:var(--cache-fg);border-color:var(--cache-bd)}
-.mask{background:var(--bg-neutral);color:var(--text-muted)}
-.skip{background:transparent;color:var(--text-muted);border-style:dashed}
-.w{background:var(--bg-neutral);color:var(--text-primary)}
-.col{display:flex;flex-direction:column;gap:3px;align-items:flex-start}
-.ch{font-size:12px;color:var(--text-secondary);height:16px;white-space:nowrap}
-.panel{border:0.5px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:12px;overflow-x:auto}
-.pt{font-size:15px;font-weight:500;margin-bottom:10px}
-.sec{margin-bottom:18px}
-.sh{font-size:13px;font-weight:500;margin-bottom:6px}.sh .nm{font-weight:600}.sh .top{display:inline-block}
-.sh .fm{font-weight:400;font-family:var(--font-mono);font-size:12px;color:var(--text-secondary);margin-left:10px}
-.sh .tag{font-weight:400;font-size:11.5px;color:var(--text-secondary);border:0.5px solid var(--border);border-radius:6px;padding:1px 6px;margin-left:10px;white-space:nowrap}
-.sub{font-size:12px;font-weight:500;color:var(--text-secondary);margin:4px 0 4px}
-.note{font-size:12px;color:var(--text-secondary);font-family:var(--font-mono);line-height:1.7;margin-top:6px;word-break:break-word}
-.sg{display:grid;gap:2px}
-.rowflex{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start;margin-bottom:8px}
-.op{font-size:16px;color:var(--text-secondary);align-self:center;padding:0 2px}
-.stat{font-size:13px;color:var(--text-secondary)}
-.stat b{font-weight:500;color:var(--text-primary)}
-.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--text-secondary);margin-bottom:12px}
-.legend span{display:flex;gap:6px;align-items:center}
-.legend .cell{width:16px;height:14px}
-.desc{font-size:12.5px;color:var(--text-secondary);line-height:1.6;margin:-2px 0 8px;max-width:960px}
-.desc code,.formula code{font-family:var(--font-mono);color:var(--text-primary)}
-.formula{border:0.5px solid var(--border);border-radius:12px;padding:12px 16px;margin:0 0 16px;font-size:13px;line-height:1.8;color:var(--text-secondary)}
-.formula b{font-weight:500;color:var(--text-primary)}
-.formula a{color:var(--text-primary);text-decoration:underline}
-.formula .eq{font-family:var(--font-mono);color:var(--text-primary);padding-left:14px;white-space:pre}
-details{margin-top:8px}
-summary{cursor:pointer;font-size:12.5px;color:var(--text-primary);user-select:none}
-details .note{padding-left:14px;border-left:2px solid var(--border)}
-
-.dn rect,.dn circle{fill:var(--f);stroke:var(--s);stroke-width:1}
-.dn text{fill:var(--t);font-size:15px;font-weight:500;text-anchor:middle;dominant-baseline:central}
-.dn text.t2{fill:var(--t2);font-size:13px;font-weight:400}
-.d-gray{--f:#EFEFEF;--s:#5E5E5E;--t:#2C2C2C;--t2:#5E5E5E}.d-blue{--f:#E6F1FB;--s:#185FA5;--t:#0C447C;--t2:#185FA5}
-.d-purple{--f:#EEEDFE;--s:#534AB7;--t:#3C3489;--t2:#534AB7}.d-teal{--f:#E1F5EE;--s:#0F6E56;--t:#085041;--t2:#0F6E56}
-.d-amber{--f:#FAEEDA;--s:#854F0B;--t:#633806;--t2:#854F0B}.d-green{--f:#EAF3DE;--s:#3B6D11;--t:#27500A;--t2:#3B6D11}
-.d-coral{--f:#FAECE7;--s:#993C1D;--t:#712B13;--t2:#993C1D}
-@media (prefers-color-scheme:dark){.d-gray{--f:#444444;--s:#B3B3B3;--t:#EFEFEF;--t2:#D1D1D1}.d-blue{--f:#0C447C;--s:#85B7EB;--t:#E6F1FB;--t2:#B5D4F4}
-.d-purple{--f:#3C3489;--s:#AFA9EC;--t:#EEEDFE;--t2:#CECBF6}.d-teal{--f:#085041;--s:#5DCAA5;--t:#E1F5EE;--t2:#9FE1CB}
-.d-amber{--f:#633806;--s:#EF9F27;--t:#FAEEDA;--t2:#FAC775}.d-green{--f:#27500A;--s:#97C459;--t:#EAF3DE;--t2:#C0DD97}
-.d-coral{--f:#712B13;--s:#F0997B;--t:#FAECE7;--t2:#F5C4B3}}
-.ln{stroke:var(--text-muted);stroke-width:1.5;fill:none}
-.ln.nw{stroke:var(--new-bd)}
-.zf{height:100%;display:flex;align-items:center;justify-content:center;color:var(--t2)}
-.zf math{font-family:"Latin Modern Math","STIX Two Math","Cambria Math",math;font-size:13px}
-.lb{fill:var(--text-secondary);font-size:13px}.lb.eqn{fill:var(--text-primary);font-weight:500}
-.toc{border:0.5px solid var(--border);border-radius:12px;padding:12px 16px;margin:0 0 16px;font-size:13px;line-height:1.7}
-.toc a{color:var(--text-primary);text-decoration:none;border-bottom:0.5px solid var(--border)}
-.toc a:hover{border-bottom-color:var(--text-primary)}
-.toc ol{margin:2px 0 0;padding-left:18px}
-.toc .cols{display:flex;gap:40px;flex-wrap:wrap;margin-top:6px}
-.toc .h{font-weight:500}
-.top{font-size:12px;font-weight:400;margin-left:8px;color:var(--text-secondary);text-decoration:none}
-[id]{scroll-margin-top:96px}
-.bar{position:sticky;top:0;z-index:10;background:var(--page);padding:10px 0 6px;margin:0 0 10px;border-bottom:0.5px solid var(--border)}
-.bar .legend{margin:6px 0 0}
-html{scroll-behavior:smooth}
-.status{border:0.5px solid var(--border);border-radius:8px;padding:8px 12px;margin:4px 0 10px;font-size:12.5px;line-height:1.7;max-width:960px}
-.status div{display:flex;gap:8px;align-items:baseline}
-.status .cell{width:14px;height:12px;flex:none;align-self:center}
-.status b{font-weight:500}
-#dg-links rect{fill:transparent;cursor:pointer}#dg-links a{outline:none}#dg-links a:hover rect,#dg-links a:focus-visible rect{stroke:var(--text-primary);stroke-width:2;fill:var(--text-primary);fill-opacity:.1}
-#dg .ln.on{stroke:var(--new-bd);stroke-width:3}#dg .dn.on rect,#dg .dn.on circle{stroke:var(--new-bd);stroke-width:3}#dg-dots circle{fill:var(--new-bd)}
-.kvr text{font-size:12px;text-anchor:middle;dominant-baseline:central}#dg-rows.rd rect{stroke-width:2.5}
-.kv-old rect{fill:var(--cache-bg);stroke:var(--cache-bd)}.kv-old text{fill:var(--cache-fg)}.kv-new rect{fill:var(--new-bg);stroke:var(--new-bd)}.kv-new text{fill:var(--new-fg)}
-.dgwrap{display:grid;grid-template-columns:minmax(0,760px) minmax(380px,1fr);gap:16px;align-items:start;margin:8px 0 4px}
-@media (max-width:1000px){.dgwrap{grid-template-columns:minmax(0,760px)}}
-#dg-call{position:sticky;top:8px;font-size:12.5px;line-height:1.5;color:var(--text-primary)}.dgb{display:flex;gap:8px;margin-bottom:8px}
-#dg-cap{font-weight:500}.dgn{color:var(--text-secondary);font-size:12px;margin:2px 0 4px}
-.dgh{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--text-secondary);margin-top:6px}
-.dgo{font-family:var(--font-mono);font-size:11.5px;margin:6px 0;padding-left:8px;border-left:2px solid var(--new-bd)}
-.dgt{margin:2px 0 4px}.dgl{font-family:var(--font-mono);font-size:11.5px}
-.dgv,.dgr{display:flex;flex-wrap:wrap;gap:2px}.dgr{flex-wrap:nowrap;align-items:center;margin-bottom:1px;border-radius:3px}
-.dgt span{min-width:33px;text-align:right;font:10.5px/1.5 var(--font-mono);padding:0 2px;border-radius:3px;background:var(--new-bg);color:var(--new-fg)}
-.dgr span{background:none;color:inherit}.dgr b{width:24px;font:500 10.5px var(--font-mono);padding-left:3px}
-</style>
+<link rel="stylesheet" href="layer.css">
 </head>
 <body>
 <main>
-<p class="lead"><a href="index.html" style="color:var(--text-primary)">Home</a></p>
+<p class="lead"><a href="index.html" style="color:var(--text-primary)">Home</a> · <a href="prefill.html" style="color:var(--text-primary)">← Previous page: prefill, filling the KV cache from the prompt</a></p>
 <h1>One Llama decoder layer: with vs. without KV cache</h1>
-<p class="lead">A toy version of one Llama-style decoder layer with vocabulary size V = 16, model dimension D = 10, a single attention head (N = K = 1) with head dimension H = 10, and MLP hidden dimension F = 16. The weights come from a fixed random seed. Drag the slider to grow the sequence from 1 to 10 tokens and compare decoding without and with a KV cache, step by step. All numbers are computed live. The notation follows <i>How To Scale Your Model</i> (see References at the bottom).</p>
+<p class="lead">After <a href="prefill.html" style="color:var(--text-primary)">prefill</a> has filled the KV cache, decode adds one token at a time. This page uses the same toy version of one Llama-style decoder layer with vocabulary size V = 16, model dimension D = 10, a single attention head (N = K = 1) with head dimension H = 10, and MLP hidden dimension F = 16. The weights come from a fixed random seed. Drag the slider to grow the sequence from 1 to 10 tokens and compare decoding without and with a KV cache, step by step. All numbers are computed live. The notation follows <i>How To Scale Your Model</i> (see References at the bottom).</p>
 <p class="lead"><a href="attention.html" style="color:var(--text-primary)">Next page: the attention op, with PyTorch side by side →</a></p>
-<nav class="toc" id="toc"><div class="h">Contents</div><ol style="list-style:none;padding-left:0"><li><a href="#notation">Notation</a></li><li><a href="#formulas">Formulas of one decoder layer</a></li><li><a href="#diagram">One decode step with a KV cache, end to end (diagram)</a></li><li><a href="#controls">Slider: S, the number of tokens so far</a></li></ol><div class="cols"><div><div class="h"><a href="#panel-a">Without KV cache</a></div><ol style="list-style:none;padding-left:0"><li><a href="#a-sov">Attention overview</a></li><li><a href="#a-s0">0. Embedding lookup</a></li><li><a href="#a-s1">1. Input RMSNorm</a></li><li><a href="#a-s2">2. Query, key, value projections</a></li><li><a href="#a-s3">3. Attention scores and weights</a></li><li><a href="#a-s4">4. Attention output</a></li><li><a href="#a-s5">5. Output projection and first residual add</a></li><li><a href="#a-s6">6. Post-attention RMSNorm</a></li><li><a href="#a-s7">7. MLP (SwiGLU)</a></li><li><a href="#a-s8">8. Second residual add</a></li><li><a href="#a-s9">9. Final RMSNorm</a></li><li><a href="#a-s10">10. Unembedding (LM head) and next-token choice</a></li></ol></div><div><div class="h"><a href="#panel-b">With KV cache</a></div><ol style="list-style:none;padding-left:0"><li><a href="#b-sov">Attention overview</a></li><li><a href="#b-s0">0. Embedding lookup</a></li><li><a href="#b-s1">1. Input RMSNorm</a></li><li><a href="#b-s2">2. Query, key, value projections</a></li><li><a href="#b-s2b">2b. Write to KV cache</a></li><li><a href="#b-s3">3. Attention scores and weights</a></li><li><a href="#b-s4">4. Attention output</a></li><li><a href="#b-s5">5. Output projection and first residual add</a></li><li><a href="#b-s6">6. Post-attention RMSNorm</a></li><li><a href="#b-s7">7. MLP (SwiGLU)</a></li><li><a href="#b-s8">8. Second residual add</a></li><li><a href="#b-s9">9. Final RMSNorm</a></li><li><a href="#b-s10">10. Unembedding (LM head) and next-token choice</a></li></ol></div></div></nav>
+<nav class="toc" id="toc"><div class="h">Contents</div><ol style="list-style:none;padding-left:0"><li><a href="#notation">Notation</a></li><li><a href="#formulas">Formulas</a></li><li><a href="#diagram">One decode step with a KV cache, end to end (diagram)</a></li><li><a href="#controls">Slider: S, the number of tokens so far</a></li></ol><div class="cols"><div><div class="h"><a href="#panel-a">Without KV cache</a></div><ol style="list-style:none;padding-left:0"><li><a href="#a-sov">Attention overview</a></li><li><a href="#a-s0">0. Embedding lookup</a></li><li><a href="#a-s1">1. Input RMSNorm</a></li><li><a href="#a-s2">2. Query, key, value projections</a></li><li><a href="#a-s3">3. Attention scores and weights</a></li><li><a href="#a-s4">4. Attention output</a></li><li><a href="#a-s5">5. Output projection and first residual add</a></li><li><a href="#a-s6">6. Post-attention RMSNorm</a></li><li><a href="#a-s7">7. MLP (SwiGLU)</a></li><li><a href="#a-s8">8. Second residual add</a></li><li><a href="#a-s9">9. Final RMSNorm</a></li><li><a href="#a-s10">10. Unembedding (LM head) and next-token choice</a></li></ol></div><div><div class="h"><a href="#panel-b">With KV cache</a></div><ol style="list-style:none;padding-left:0"><li><a href="#b-sov">Attention overview</a></li><li><a href="#b-s0">0. Embedding lookup</a></li><li><a href="#b-s1">1. Input RMSNorm</a></li><li><a href="#b-s2">2. Query, key, value projections</a></li><li><a href="#b-s2b">2b. Write to KV cache</a></li><li><a href="#b-s3">3. Attention scores and weights</a></li><li><a href="#b-s4">4. Attention output</a></li><li><a href="#b-s5">5. Output projection and first residual add</a></li><li><a href="#b-s6">6. Post-attention RMSNorm</a></li><li><a href="#b-s7">7. MLP (SwiGLU)</a></li><li><a href="#b-s8">8. Second residual add</a></li><li><a href="#b-s9">9. Final RMSNorm</a></li><li><a href="#b-s10">10. Unembedding (LM head) and next-token choice</a></li></ol></div></div></nav>
 <div class="formula" id="notation">
-<div><b>Notation</b> (symbol, meaning, value on this page):</div>
-<div class="eq">B = 1       batch size (one sequence)
-L           number of layers (this page shows layer 1 only)
-ℓ           layer index, 1 to L; the dashed box in the diagram is any layer ℓ
-T           query length: rows of Q (without cache T = S, with cache T = 1)
-S           key/value length: tokens so far, set by the slider (1 to 10)
-V = 16      vocabulary size (vocab); V is also the value tensor, as in the book
-D = 10      model dimension (d_model)
-F = 16      MLP hidden dimension (d_ff)
-H = 10      head dimension (d_k = d_v)
-N = K = 1   query heads and key/value heads, so G = N/K = 1; K is also the key tensor
-X⁽ˡ⁾        input of layer ℓ; X⁽¹⁾ is the embedding output, X⁽ᴸ⁺¹⁾ the output of the last layer
-X           short for X⁽ˡ⁾ of the layer shown; in the panels ℓ = 1, so X = X⁽¹⁾ and the layer output is X⁽²⁾
-X2, K2, h2  row of token 2 (counted from 0); a raised ⁽²⁾ is a layer, a plain 2 is a token</div>
-<div>A shape such as <code>W_Q [D, H]</code> lists the book's letters, followed by this page's numbers as rows×columns. Because N = K = 1 and B = 1, those axes are dropped (the book's W_Q [D, N, H] becomes [D, H]). In the cached panel only the newest row is computed (T = 1); the greyed "Not needed" rows are drawn just to keep the rows aligned with the panel above.</div>
+<div><b>Notation:</b> the letters and shapes are defined on the <a href="prefill.html#notation">prefill page</a>. What changes here:</div>
+<div class="eq">S           tokens so far, set by the slider (1 to 10)
+T           rows computed in this step: T = S without a cache, T = 1 with one</div>
+<div>In the cached panel only the newest row is computed (T = 1); the greyed "Not needed" rows are drawn just to keep the rows aligned with the panel above.</div>
 </div>
 <div class="formula" id="formulas">
-<div><b>One decoder layer</b> (Llama order, every weight belongs to this layer):</div>
-<div class="eq">a = RMSNorm(X; γ₁)                                   input RMSNorm (input_layernorm)
-Q = a·W_Q,  K = a·W_K,  V = a·W_V                    query, key and value projections
-O = softmax(Q·Kᵀ / √H + causal mask) · V             scaled dot-product attention
-h = X + O·W_O                                        output projection + residual connection
-m = RMSNorm(h; γ₂)                                   post-attention RMSNorm (post_attention_layernorm)
-y = (SiLU(m·W_In1) ⊙ (m·W_In2)) · W_Out              SwiGLU MLP (gating einsum)
-X⁽²⁾ = h + y                                         residual connection; the layer output, X⁽ˡ⁺¹⁾ in the diagram</div>
-<div><b>Root mean square normalization:</b> <code>RMSNorm(v; γ)[i] = v[i] / √(mean(v²) + ε) · γ[i]</code>, ε = 1e-5. <b>SiLU:</b> <code>SiLU(z) = z · sigmoid(z) = z / (1 + e^(−z))</code>. ⊙ is element-wise multiplication.</div>
-<div>X⁽²⁾ is the input of layer 2, which repeats the same steps with its own weights and its own KV cache. After the last layer: <code>logits = RMSNorm(X⁽ᴸ⁺¹⁾; γ_f)[last token] · W_unembed</code> (W_unembed [D, V] is the LM head, lm_head in Llama), then the sampler picks the next token id. This page computes one layer and treats it as the last (L = 1), so X⁽ᴸ⁺¹⁾ = X⁽²⁾ and steps 9 and 10 use X⁽²⁾.</div>
-<div><b>Left out on purpose:</b> rotary position embedding (RoPE, applied to Q and K in Llama right after the projections), multiple heads and grouped-query attention (here N = K = 1), and the layers after layer 1 (steps 9 and 10 treat layer 1 as the last layer). Like Llama, no projection has a bias.</div>
+<div><b>Formulas:</b> decode uses the same layer, weights and steps 0 to 10 as prefill; see <a href="prefill.html#formulas">the formulas of one decoder layer</a>, including what is left out on purpose. The only difference is where K and V come from in <code>O = softmax(Q·Kᵀ / √H + causal mask) · V</code>: without a cache all S rows are recomputed, with a cache only the new row is computed and the rest are read.</div>
 </div>
 <div class="formula" id="diagram">
-<div><b>One decode step with a KV cache, end to end</b> (example: <span id="dg-ex">the sequence so far is "Never Gonna give", and the model produces "you"</span>)</div>
+<div><b>One decode step with a KV cache, end to end</b> (example: <span id="dg-ex">the sequence so far is "Never Gonna give you", and the model produces "up"</span>)</div>
+<div id="ho-strip"></div>
 <div class="dgwrap"><svg id="dg" viewBox="0 0 900 1260" style="width:100%;display:block" role="group">
 <title>One decode step through a decoder-only Transformer with a KV cache</title>
-<desc>The token id sampled in the previous step is looked up in the embedding table, passes through L decoder layers (RMSNorm, query/key/value projections, attention reading the per-layer KV cache, output projection, residual add, RMSNorm and MLP, residual add), then the final RMSNorm, the unembedding matmul W_unembed (LM head) and sampler produce the new token id, which becomes the input of the next decode step.</desc>
+<desc>The newest token id, chosen by prefill or by the previous decode step, is looked up in the embedding table, passes through L decoder layers (RMSNorm, query/key/value projections, attention reading the per-layer KV cache, output projection, residual add, RMSNorm and MLP, residual add), then the final RMSNorm, the unembedding matmul W_unembed (LM head) and sampler produce the new token id, which becomes the input of the next decode step.</desc>
 <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--text-muted)"/></marker></defs>
 <rect x="50" y="215" width="470" height="730" rx="14" fill="none" stroke="var(--text-muted)" stroke-dasharray="6 5"/>
 <text class="lb" x="508" y="234" text-anchor="end">layer ℓ, repeated for ℓ = 1 … L</text><text class="lb" x="508" y="251" text-anchor="end">(each layer has its own weights)</text>
@@ -147,18 +36,18 @@ X⁽²⁾ = h + y                                         residual connection; t
 <circle cx="300" cy="242" r="3" fill="var(--text-muted)"/><circle cx="300" cy="730" r="3" fill="var(--text-muted)"/>
 <text class="lb" data-for="emb" x="312" y="99">token id</text><text class="lb" data-for="norm1" x="312" y="200">X⁽¹⁾</text><text class="lb" data-for="norm1" x="312" y="274">X = X⁽ˡ⁾ (input of layer ℓ)</text><text class="lb" data-for="proj" x="312" y="363">a (normalized X)</text><text class="lb" data-for="q" x="312" y="455">Q</text><text class="lb" data-for="wo" x="312" y="563">O (attention output)</text><text class="lb" data-for="add1" x="312" y="658">O·W_O</text><text class="lb" data-for="mlp" x="312" y="757">h</text><text class="lb" data-for="add2" x="312" y="863">y (MLP output)</text><text class="lb" data-for="head" x="312" y="969">X⁽ᴸ⁺¹⁾ (output of layer L)</text><text class="lb" data-for="samp" x="312" y="1069">logits</text><text class="lb" data-for="new" x="312" y="1169">next token id</text><text class="lb" data-for="res1" x="190" y="686" text-anchor="middle">X (unchanged)</text><text class="lb" data-for="res2" x="190" y="892" text-anchor="middle">h (unchanged)</text><text class="lb" data-for="write" x="475" y="396" text-anchor="middle">2b. write K, V</text><text class="lb" data-for="read" x="475" y="524" text-anchor="middle">read all K, V</text><text class="lb" data-for="loop" x="656" y="35" text-anchor="middle">next token id = the next step's input</text>
 <text class="lb eqn" x="326" y="699">5. h = X + O·W_O</text><text class="lb eqn" x="326" y="897">8. X⁽ˡ⁺¹⁾ = h + y</text><text class="lb" x="326" y="916">(input of layer ℓ+1)</text>
-<g id="dg-tok" class="dn d-gray"><rect x="140" y="20" width="320" height="50" rx="8"/><text id="dg-intxt" x="300.0" y="37.0">Input token: "give"</text><text class="t2" x="300.0" y="56.0">sampled in the previous step</text></g><g id="dg-emb" class="dn d-blue"><rect x="140" y="120" width="320" height="50" rx="8"/><text x="300.0" y="145">0. Embedding lookup</text></g><g id="dg-norm1" class="dn d-purple"><rect x="170" y="290" width="260" height="46" rx="8"/><text x="300.0" y="313">1. Input RMSNorm</text></g><g id="dg-proj" class="dn d-purple"><rect x="170" y="382" width="260" height="46" rx="8"/><text x="300.0" y="396">2. Query, key, value projections</text><text class="t2" x="300.0" y="416">W_Q, W_K, W_V</text></g><g id="dg-attn" class="dn d-blue"><rect x="170" y="474" width="260" height="60" rx="8"/><text x="300.0" y="494">3, 4. Attention</text><text class="t2" x="300.0" y="515">3. P = softmax(Q·Kᵀ/√H); 4. O = P·V</text></g><g id="dg-wo" class="dn d-purple"><rect x="170" y="584" width="260" height="46" rx="8"/><text x="300.0" y="607">5. Output projection W_O</text></g><g id="dg-add1" class="dn d-gray"><circle cx="300" cy="694" r="16"/><text x="300" y="694">+</text></g><g id="dg-mlp" class="dn d-amber"><rect x="170" y="776" width="260" height="60" rx="8"/><text x="300.0" y="796">6. Post-attention RMSNorm</text><text x="300.0" y="817">7. MLP (SwiGLU)</text></g><g id="dg-add2" class="dn d-gray"><circle cx="300" cy="900" r="16"/><text x="300" y="900">+</text></g><g id="dg-head" class="dn d-green"><rect x="140" y="990" width="320" height="50" rx="8"/><text x="300.0" y="1005">9. Final RMSNorm</text><text x="300.0" y="1026">10. Unembedding W_unembed (LM head)</text></g><g id="dg-samp" class="dn d-green"><rect x="140" y="1090" width="320" height="50" rx="8"/><text x="300.0" y="1115">10. Next-token choice (softmax, sampler)</text></g><g id="dg-new" class="dn d-gray"><rect x="140" y="1190" width="320" height="50" rx="8"/><text id="dg-newtxt" x="300.0" y="1215">Output token: "you"</text></g><g id="dg-kv" class="dn d-teal"><rect x="580" y="364" width="250" height="232" rx="8"/><text x="705" y="386">KV cache (this layer)</text><text class="t2" x="705" y="406">append-only, one per layer</text></g><g id="dg-rows"></g><g id="dg-dots"></g>
-<g id="dg-links"><a href="#b-s0" aria-label="Go to step 0. Embedding lookup"><title>Go to step 0. Embedding lookup</title><rect x="140" y="20" width="320" height="50" rx="6"/></a><a href="#b-s0" aria-label="Go to step 0. Embedding lookup"><title>Go to step 0. Embedding lookup</title><rect x="140" y="120" width="320" height="50" rx="6"/></a><a href="#b-s1" aria-label="Go to step 1. Input RMSNorm"><title>Go to step 1. Input RMSNorm</title><rect x="170" y="290" width="260" height="46" rx="6"/></a><a href="#b-s2" aria-label="Go to step 2. Query, key, value projections"><title>Go to step 2. Query, key, value projections</title><rect x="170" y="382" width="260" height="46" rx="6"/></a><a href="#b-s2b" aria-label="Go to step 2b. Write to KV cache"><title>Go to step 2b. Write to KV cache</title><rect x="580" y="364" width="250" height="232" rx="6"/></a><a href="#b-s3" aria-label="Go to step 3. Attention scores and weights"><title>Go to step 3. Attention scores and weights</title><rect x="170" y="474" width="170" height="60" rx="6"/></a><a href="#b-s4" aria-label="Go to step 4. Attention output"><title>Go to step 4. Attention output</title><rect x="340" y="474" width="90" height="60" rx="6"/></a><a href="#b-s5" aria-label="Go to step 5. Output projection and first residual add"><title>Go to step 5. Output projection and first residual add</title><rect x="170" y="584" width="260" height="46" rx="6"/></a><a href="#b-s5" aria-label="Go to step 5. Output projection and first residual add"><title>Go to step 5. Output projection and first residual add</title><rect x="282" y="676" width="150" height="36" rx="6"/></a><a href="#b-s6" aria-label="Go to step 6. Post-attention RMSNorm"><title>Go to step 6. Post-attention RMSNorm</title><rect x="170" y="776" width="260" height="30" rx="6"/></a><a href="#b-s7" aria-label="Go to step 7. MLP (SwiGLU)"><title>Go to step 7. MLP (SwiGLU)</title><rect x="170" y="806" width="260" height="30" rx="6"/></a><a href="#b-s8" aria-label="Go to step 8. Second residual add"><title>Go to step 8. Second residual add</title><rect x="282" y="880" width="150" height="42" rx="6"/></a><a href="#b-s9" aria-label="Go to step 9. Final RMSNorm"><title>Go to step 9. Final RMSNorm</title><rect x="140" y="990" width="320" height="25" rx="6"/></a><a href="#b-s10" aria-label="Go to step 10. Unembedding (LM head) and next-token choice"><title>Go to step 10. Unembedding (LM head) and next-token choice</title><rect x="140" y="1015" width="320" height="25" rx="6"/></a><a href="#b-s10" aria-label="Go to step 10. Unembedding (LM head) and next-token choice"><title>Go to step 10. Unembedding (LM head) and next-token choice</title><rect x="140" y="1090" width="320" height="50" rx="6"/></a><a href="#b-s10" aria-label="Go to step 10. Unembedding (LM head) and next-token choice"><title>Go to step 10. Unembedding (LM head) and next-token choice</title><rect x="140" y="1190" width="320" height="50" rx="6"/></a></g>
+<g id="dg-tok" class="dn d-gray"><rect x="140" y="20" width="320" height="50" rx="8"/><text id="dg-intxt" x="300.0" y="37.0">Input token: "you"</text><text class="t2" x="300.0" y="56.0">from prefill (first step) or the previous step</text></g><g id="dg-emb" class="dn d-blue"><rect x="140" y="120" width="320" height="50" rx="8"/><text x="300.0" y="145">0. Embedding lookup</text></g><g id="dg-norm1" class="dn d-purple"><rect x="170" y="290" width="260" height="46" rx="8"/><text x="300.0" y="313">1. Input RMSNorm</text></g><g id="dg-proj" class="dn d-purple"><rect x="170" y="382" width="260" height="46" rx="8"/><text x="300.0" y="396">2. Query, key, value projections</text><text class="t2" x="300.0" y="416">W_Q, W_K, W_V</text></g><g id="dg-attn" class="dn d-blue"><rect x="170" y="474" width="260" height="60" rx="8"/><text x="300.0" y="494">3, 4. Attention</text><text class="t2" x="300.0" y="515">3. P = softmax(Q·Kᵀ/√H); 4. O = P·V</text></g><g id="dg-wo" class="dn d-purple"><rect x="170" y="584" width="260" height="46" rx="8"/><text x="300.0" y="607">5. Output projection W_O</text></g><g id="dg-add1" class="dn d-gray"><circle cx="300" cy="694" r="16"/><text x="300" y="694">+</text></g><g id="dg-mlp" class="dn d-amber"><rect x="170" y="776" width="260" height="60" rx="8"/><text x="300.0" y="796">6. Post-attention RMSNorm</text><text x="300.0" y="817">7. MLP (SwiGLU)</text></g><g id="dg-add2" class="dn d-gray"><circle cx="300" cy="900" r="16"/><text x="300" y="900">+</text></g><g id="dg-head" class="dn d-green"><rect x="140" y="990" width="320" height="50" rx="8"/><text x="300.0" y="1005">9. Final RMSNorm</text><text x="300.0" y="1026">10. Unembedding W_unembed (LM head)</text></g><g id="dg-samp" class="dn d-green"><rect x="140" y="1090" width="320" height="50" rx="8"/><text x="300.0" y="1115">10. Next-token choice (softmax, sampler)</text></g><g id="dg-new" class="dn d-gray"><rect x="140" y="1190" width="320" height="50" rx="8"/><text id="dg-newtxt" x="300.0" y="1215">Output token: "up"</text></g><g id="dg-kv" class="dn d-teal"><rect x="580" y="364" width="250" height="232" rx="8"/><text x="705" y="386">KV cache (this layer)</text><text class="t2" x="705" y="406">append-only, one per layer</text></g><g id="dg-rows"></g><g id="dg-dots"></g>
+<g id="dg-links"><a href="prefill.html?s=3#dg-new" aria-label="Go to the end of prefill, which produced this token when it is the first new one"><title>Go to the end of prefill, which produced this token when it is the first new one</title><rect x="140" y="20" width="320" height="50" rx="6"/></a><a href="#b-s0" aria-label="Go to step 0. Embedding lookup"><title>Go to step 0. Embedding lookup</title><rect x="140" y="120" width="320" height="50" rx="6"/></a><a href="#b-s1" aria-label="Go to step 1. Input RMSNorm"><title>Go to step 1. Input RMSNorm</title><rect x="170" y="290" width="260" height="46" rx="6"/></a><a href="#b-s2" aria-label="Go to step 2. Query, key, value projections"><title>Go to step 2. Query, key, value projections</title><rect x="170" y="382" width="260" height="46" rx="6"/></a><a href="#b-s2b" aria-label="Go to step 2b. Write to KV cache"><title>Go to step 2b. Write to KV cache</title><rect x="580" y="364" width="250" height="232" rx="6"/></a><a href="#b-s3" aria-label="Go to step 3. Attention scores and weights"><title>Go to step 3. Attention scores and weights</title><rect x="170" y="474" width="170" height="60" rx="6"/></a><a href="#b-s4" aria-label="Go to step 4. Attention output"><title>Go to step 4. Attention output</title><rect x="340" y="474" width="90" height="60" rx="6"/></a><a href="#b-s5" aria-label="Go to step 5. Output projection and first residual add"><title>Go to step 5. Output projection and first residual add</title><rect x="170" y="584" width="260" height="46" rx="6"/></a><a href="#b-s5" aria-label="Go to step 5. Output projection and first residual add"><title>Go to step 5. Output projection and first residual add</title><rect x="282" y="676" width="150" height="36" rx="6"/></a><a href="#b-s6" aria-label="Go to step 6. Post-attention RMSNorm"><title>Go to step 6. Post-attention RMSNorm</title><rect x="170" y="776" width="260" height="30" rx="6"/></a><a href="#b-s7" aria-label="Go to step 7. MLP (SwiGLU)"><title>Go to step 7. MLP (SwiGLU)</title><rect x="170" y="806" width="260" height="30" rx="6"/></a><a href="#b-s8" aria-label="Go to step 8. Second residual add"><title>Go to step 8. Second residual add</title><rect x="282" y="880" width="150" height="42" rx="6"/></a><a href="#b-s9" aria-label="Go to step 9. Final RMSNorm"><title>Go to step 9. Final RMSNorm</title><rect x="140" y="990" width="320" height="25" rx="6"/></a><a href="#b-s10" aria-label="Go to step 10. Unembedding (LM head) and next-token choice"><title>Go to step 10. Unembedding (LM head) and next-token choice</title><rect x="140" y="1015" width="320" height="25" rx="6"/></a><a href="#b-s10" aria-label="Go to step 10. Unembedding (LM head) and next-token choice"><title>Go to step 10. Unembedding (LM head) and next-token choice</title><rect x="140" y="1090" width="320" height="50" rx="6"/></a><a href="#b-s10" aria-label="Go to step 10. Unembedding (LM head) and next-token choice"><title>Go to step 10. Unembedding (LM head) and next-token choice</title><rect x="140" y="1190" width="320" height="50" rx="6"/></a></g>
 </svg>
 <aside id="dg-call"><div class="dgb"><button id="dg-prev">◀ Prev stage</button><button id="dg-next">Next stage ▶</button></div><div id="dg-cap" aria-live="polite"></div><div id="dg-body"></div></aside></div>
-<div>Attention never outputs a token: it only adds information from the tokens so far, itself included, to the hidden state of the current position. The only place a vector becomes a token is the LM head and sampler at the end. With a KV cache, earlier tokens are never recomputed: their keys and values stay in each layer's KV cache unchanged. Prefill follows the same path with all prompt tokens at once. The step-by-step panels below show the embedding lookup, one pass through the dashed box (layer 1), and then the final RMSNorm, the unembedding W_unembed (LM head) and a greedy choice, treating layer 1 as the last layer.</div>
-<div>The numbers in the diagram are the step numbers of the panels below; click a box to jump to that step in the "With KV cache" panel. The diagram shows the "With KV cache" case. Without a cache the steps have the same names and order, but there is no step 2b: all S token ids enter at the top, every arrow inside the layer carries S rows (T = S), K and V go straight from step 2 to steps 3 and 4, and the causal mask is needed. In both cases steps 9 and 10 use only the last row.</div>
+<div>With a KV cache, earlier tokens are never recomputed: their keys and values stay in each layer's KV cache unchanged. <a href="prefill.html#diagram">Prefill</a> follows the same path with all prompt tokens at once.</div>
+<div>The numbers in the diagram are the step numbers of the panels below; click a box to jump to that step in the "With KV cache" panel (when S ≥ 2 the top box goes back to the end of prefill instead). The diagram shows the "With KV cache" case. Without a cache the steps have the same names and order, but there is no step 2b: all S token ids enter at the top, every arrow inside the layer carries S rows (T = S), K and V go straight from step 2 to steps 3 and 4, and the causal mask is needed. In both cases steps 9 and 10 use only the last row.</div>
 </div>
 <div class="bar" id="controls"><div style="display:flex;align-items:center;gap:12px">
 <button id="play">Play</button>
 <span style="font-size:14px;color:var(--text-secondary)">S (tokens so far)</span>
-<input type="range" id="sl" min="1" max="10" step="1" value="3" style="flex:1">
-<span id="tv" style="font-size:16px;font-weight:500;min-width:20px">3</span>
+<input type="range" id="sl" min="1" max="10" step="1" value="4" style="flex:1">
+<span id="tv" style="font-size:16px;font-weight:500;min-width:20px">4</span>
 <a class="top" href="#toc">↑ contents</a>
 </div>
 <div class="legend">
@@ -170,7 +59,7 @@ X⁽²⁾ = h + y                                         residual connection; t
 <span><span class="cell mask"></span>Masked</span>
 </div>
 </div>
-<div class="panel" id="panel-a"><div class="pt">Without KV cache: rerun all S tokens through the layer every step (T = S)</div><div id="a"></div></div>
+<div class="panel" id="panel-a"><div class="pt">Without KV cache: rerun all S tokens through the layer every step (T = S)</div><div class="desc">Inputs in the worked lines are shown rounded to 2 decimals; results are computed at full precision, so a check by hand can differ slightly. The same holds for the panel below.</div><div id="a"></div></div>
 <div class="panel" id="panel-b"><div class="pt">With KV cache: run only the new token through the layer every step (T = 1, S tokens cached)</div><div class="desc">The greyed rows only line up with the panel above; they are not computed (T = 1).</div><div id="b"></div></div>
 <div class="formula" id="references">
 <div><b>References</b></div>
@@ -178,264 +67,17 @@ X⁽²⁾ = h + y                                         residual connection; t
 <div>The symbols and shape letters on this page (B, L, T, S, V, D, F, H, N, K, G, the gating einsum W_In1, W_In2, W_Out, W_unembed, the KV cache shape [2, S, L, K, H]) follow that chapter. Where this page differs: it uses Llama's RMSNorm and SiLU where the book's diagram writes a generic norm (layernorm in its text) and gelu, it leaves out RoPE, and it has a single head (N = K = 1). The book also does not number the steps; the step numbers here are this page's own.</div>
 </div>
 </main>
+<script src="layer.js"></script>
 <script>
-const D=10,DFF=16,VOCAB=16,TMAX=10,EPS=1e-5;
-const H=D; // one head: head dimension H = D
-let TQ=0; // rows of T in the current panel (set in build)
-function rng(seed){return()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
-const r=rng(20261217);
-const pick=a=>a[Math.floor(r()*a.length)];
-const gen=(n,m,vals)=>Array.from({length:n},()=>Array.from({length:m},()=>pick(vals)));
-const E=gen(VOCAB,D,[0,1]);
-const W={Q:gen(D,D,[-1,0,0,1]),K:gen(D,D,[-1,0,0,1]),V:gen(D,D,[-1,0,0,1])};
-const WO=gen(D,D,[-1,0,0,0,1]).map(rw=>rw.map(v=>v*0.5));
-const G1=gen(1,D,[0.5,1,1.5])[0],G2=gen(1,D,[0.5,1,1.5])[0];
-const WG=gen(D,DFF,[-1,0,0,1]),WU=gen(D,DFF,[-1,0,0,1]);
-const WD=gen(DFF,D,[-1,0,0,0,1]).map(rw=>rw.map(v=>v*0.5));
-const G3=gen(1,D,[0.5,1,1.5])[0];
-const WL=gen(D,VOCAB,[-1,0,0,1]);
-const IDS=[3,7,1,5,2,8,4,12,10,14];
-const X=IDS.map(i=>E[i]);
-const mm=(a,B)=>B[0].map((_,j)=>a.reduce((s,v,k)=>s+v*B[k][j],0));
-const dot=(a,b)=>a.reduce((s,v,k)=>s+v*b[k],0);
-const sumsq=v=>v.reduce((s,x)=>s+x*x,0);
-const rmsOf=v=>Math.sqrt(sumsq(v)/v.length+EPS);
-const norm=(v,g)=>{const q=rmsOf(v);return v.map((x,i)=>x/q*g[i])};
-const silu=z=>z/(1+Math.exp(-z));
-const A=X.map(x=>norm(x,G1));
-const M={Q:A.map(a=>mm(a,W.Q)),K:A.map(a=>mm(a,W.K)),V:A.map(a=>mm(a,W.V))};
-const SC=Math.sqrt(H);
-function row(i){const s=[];for(let j=0;j<=i;j++)s.push(dot(M.Q[i],M.K[j])/SC);
- const mx=Math.max(...s),e=s.map(x=>Math.exp(x-mx)),z=e.reduce((a,b)=>a+b,0),p=e.map(x=>x/z);
- const o=Array(D).fill(0);p.forEach((w,j)=>M.V[j].forEach((v,k)=>o[k]+=w*v));
- const d=mm(o,WO),h=X[i].map((v,k)=>v+d[k]);
- const m=norm(h,G2),g=mm(m,WG),u=mm(m,WU),sg=g.map(silu),sw=sg.map((v,k)=>v*u[k]),dn=mm(sw,WD),xn=h.map((v,k)=>v+dn[k]);
- const fn=norm(xn,G3),lg=mm(fn,WL),lmx=Math.max(...lg),le=lg.map(v=>Math.exp(v-lmx)),lz=le.reduce((a,b)=>a+b,0),pr=le.map(v=>v/lz),arg=pr.indexOf(Math.max(...pr));
- return{s,p,o,d,h,m,g,u,sg,sw,dn,xn,fn,lg,pr,arg}}
-const R=X.map((_,i)=>row(i));
-const f=v=>{let s=(Math.round(v*100)/100).toFixed(2);return s==='-0.00'?'0.00':s};
-const fi=v=>{v=Math.round(v*100)/100;if(Object.is(v,-0))v=0;return Number.isInteger(v)?String(v):v.toFixed(2)};
-const pm=v=>{const t=fi(v);return t[0]==='-'?'('+t+')':t};
-const c=(cls,txt,w)=>'<div class="cell '+cls+'" style="width:'+w+'px">'+txt+'</div>';
-const isInt=A=>A.every(rw=>rw.every(v=>Number.isInteger(v)));
-function mtab(title,Am,rl,clsFn){const n=Am[0].length,w=isInt(Am)?22:38;
- let h='<div class="col"><div class="ch">'+title+'</div><div class="sg" style="grid-template-columns:'+(rl?'30px ':'')+'repeat('+n+','+w+'px)">';
- Am.forEach((rw,i)=>{if(rl)h+='<div class="ch" style="font-size:11px">'+rl[i]+'</div>';const k=clsFn(i);rw.forEach(v=>h+=c(k,k==='skip'?'':fi(v),w))});return h+'</div></div>'}
-const lab=(p,t)=>[...Array(t).keys()].map(i=>p+i);
-const op=s=>'<div class="op">'+s+'</div>';
-const wt=()=>'w';
-const vecs=v=>'['+v.map(f).join(', ')+']';
-const DESC={
-0:'The token embedding table (emb [V, D]) is a model weight with one row per vocabulary id. Looking up the token ids gives X [T, D], the input hidden states of layer 1, one row per token. Only layer 1 starts from the embedding; every later layer starts from the previous layer\'s output.',
-1:'Before attention, each row of X goes through root mean square normalization (RMSNorm, called input_layernorm in Llama; the book writes a generic norm): divide the row by its root mean square √(mean(x²) + ε), where x is that row, then multiply element-wise by the learned RMSNorm weight γ₁ [D]. Unlike LayerNorm it does not subtract the mean and has no bias. The projections use the normalized a; the original X is kept for the residual connection.',
-2:'The query, key and value projection weights (W_Q [D, N, H] and W_K, W_V [D, K, H] in the book; [D, H] here because N = K = 1) are learned model weights of this layer. Multiplying the normalized input a by each one gives the queries Q, keys K and values V, each [T, H]. Attention then reads K and V as [S, H]: without a cache that is all S = T rows just computed, with a cache it is the key/value cache. In Llama, rotary position embedding (RoPE) would now be applied to Q and K; this page leaves it out.',
-'2b':'The KV cache keeps the keys and values of every earlier token of this layer, so they are never recomputed. Reusing them is exact because K_j and V_j depend only on tokens 0 to j (in layer 1 on token j alone, so the mask is not involved; in deeper layers through the causal attention of earlier layers), the weights are fixed during inference, and token j keeps its position j (RoPE, left out here, uses it). So a new token never changes them: the key a_j·W_K and value a_j·W_V stay the same. The new token\'s key and value are appended as one new row of the key cache and the value cache (in a full model: once per layer and per KV head; in Llama the cached key is the one after RoPE). In the book the whole cache is an array of shape [2, S, L, K, H]: key and value, S positions, L layers, K key/value heads, head dimension H. For one layer and one head (L = K = 1) this page shows the key cache as [S, H] and the value cache as [S, H]. Queries are not cached, because no later step needs an old query. Attention in step 3 reads all rows, including the one just written.',
-3:'The attention scores Z = Q·Kᵀ/√H [T, S] are the dot products of each query with every key, scaled by 1/√H; in the KV cache panel the keys are all rows of the key cache written in step 2b. The causal mask hides later tokens: in score row i, the columns j > i. With a cache the single new query (T = 1) is the last token, so the mask hides nothing; it matters when T > 1 (prefill, or recomputing without a cache). Row-wise softmax turns each row of scores into attention weights P = softmax(Z + causal mask) [T, S] that sum to 1; a masked score counts as −∞ and gets weight 0. (The book\'s text has no single letter for the scores: L, then S in its attention FLOPs table, O in Question 4. This page calls them Z so that S only means the key/value length.)',
-4:'The attention output O [T, H] of each token is the sum of all value vectors, each multiplied by that token\'s attention weight for it; in the KV cache panel the value vectors are all rows of the value cache written in step 2b. Attention (steps 3 and 4) is the only part of the layer where a token uses information from other tokens.',
-5:'The output projection weight (W_O, called o_proj in Llama; [N, H, D] in the book, [H, D] here) maps the attention output back to the model dimension D. The first residual connection adds the result to the layer input X (not to the normalized a). The result h [T, D] is the hidden state after the attention sublayer; it goes into the MLP sublayer of the same layer.',
-6:'The MLP sublayer has its own RMSNorm (post_attention_layernorm) with its own learned weight γ₂. Each row of h is normalized into m; h itself is kept for the second residual connection.',
-7:'Llama uses a SwiGLU MLP, which the book calls a gating einsum: σ(A_in1) * A_in2, then ·W_Out, with σ = SiLU here; on this page A_in1 = g = m·W_In1 and A_in2 = u = m·W_In2. The first input weight W_In1 (the gate projection, gate_proj) and the second input weight W_In2 (the up projection, up_proj) map m from D = 10 to the hidden dimension F = 16. SiLU is applied to the gate, the result is multiplied element-wise by the up projection, and the output weight W_Out (the down projection, down_proj) maps it back to D. Each token is processed on its own: the MLP never looks at other tokens and never touches the KV cache.',
-8:'The second residual connection adds the MLP output to h. The result X⁽²⁾ is the output of layer 1. In a full model it is the input of layer 2, which repeats steps 1 to 8 with its own weights and its own KV cache. The old tokens\' outputs are used for one thing only: the next layer computes their K and V from them. With a cache every later layer already holds those, so the old tokens\' steps 4 to 8 are not needed in any layer, and the cache saves their work in every layer, not only the K and V projections of layer 1. Without a cache they are needed: each layer recomputes all rows. This page has only one layer, so the next two steps treat layer 1 as the last layer: X⁽²⁾ is the diagram\'s X⁽ᴸ⁺¹⁾.',
-9:'After the last layer, Llama applies one more RMSNorm (model.norm) with its own learned weight γ_f. To choose the next token only the last position is needed, so only the newest token\'s row is normalized here; the rows of earlier tokens are not used.',
-10:'The unembedding weight (W_unembed [D, V], the language-model head, called lm_head in Llama) maps the normalized vector from D = 10 to one score per vocabulary id (V = 16). These scores are the logits. Softmax turns them into probabilities, and the sampler picks the next token id from them; this page uses greedy choice (the id with the highest probability). This is the only place in the model where a vector becomes a token. The weights here are random, so the chosen id carries no meaning, and the ids on the slider are fixed in advance rather than taken from this prediction.'};
-const NAME={0:'Embedding lookup',1:'Input RMSNorm',2:'Query, key, value projections','2b':'Write to KV cache',3:'Attention scores and weights',4:'Attention output',5:'Output projection and first residual add',6:'Post-attention RMSNorm',7:'MLP (SwiGLU)',8:'Second residual add',9:'Final RMSNorm',10:'Unembedding (LM head) and next-token choice'}; // same names as the diagram, the contents list and the README
-const BOX={0:'emb',1:'norm1',2:'proj','2b':'kv',3:'attn',4:'attn',5:'wo',6:'mlp',7:'mlp',8:'add2',9:'head',10:'head',ov:'attn'}; // step -> diagram box
-let KV=false; // panel being built (set in build)
-const head=(i,name,fm,tag)=>'<div class="sh"><span class="nm">'+name+'</span>'+(fm?'<span class="fm">'+fm+'</span>':'')+'<span class="tag">'+(KV?'KV cache: ':'no cache: ')+tag+'</span><a class="top" href="#dg-'+BOX[i]+'">↑ diagram</a><a class="top" href="#'+(KV?'a':'b')+'-s'+(i==='2b'?2:i)+'">'+(i==='2b'?'↑ step 2 without cache':KV?'↑ same step without cache':'↓ same step with cache')+'</a></div>';
-const sec=(i,fm,tag)=>'<div class="sec" data-step="'+i+'">'+head(i,i+'. '+NAME[i],fm,tag)+'<div class="desc">'+DESC[i]+'</div>';
-const OPEN=new Set();
-const det=(key,label,html)=>'<details data-k="'+key+'"'+(OPEN.has(key)?' open':'')+'><summary>'+label+'</summary><div class="note">'+html+'</div></details>';
-const cols=n=>[...Array(n).keys()];
-
-function emb(t,fn){
- const used={};for(let i=0;i<t;i++){const z=fn(i);if(z!=='skip')used[IDS[i]]=z}
- return '<div class="note" style="margin:0 0 6px">ids = ['+(KV?IDS.slice(t-1,t):IDS.slice(0,t)).join(', ')+']</div><div class="rowflex">'+
- mtab('Token embedding table emb [V, D] ('+VOCAB+'×'+D+', weight)',E,cols(VOCAB).map(v=>'id'+v),v=>used[v]||'w')+
- '<div class="op" style="margin-top:60px">→</div>'+mtab('Layer-1 input hidden states X = X⁽¹⁾ = emb[ids] [T, D] ('+TQ+'×'+D+')',X.slice(0,t),lab('X',t),fn)+'</div>'}
-
-function normBlock(t,fn,IN,OUT,G,inN,outN,gN,gName,rowsN='T'){const L=t-1,v=IN[L],q=rmsOf(v);
- const body='<div class="rowflex">'+mtab('RMSNorm weight '+gN+' [D] ('+gName+', '+D+')',[G],null,wt)+'</div>'+
- '<div class="rowflex">'+mtab(inN+' ['+rowsN+', D] ('+TQ+'×'+D+')',IN.slice(0,t),lab(inN,t),fn)+op('→')+
- mtab('rms('+inN+') ['+rowsN+', 1] ('+TQ+'×1)',IN.slice(0,t).map(x=>[rmsOf(x)]),null,fn)+op('→')+
- mtab(outN+' = '+inN+' / rms · '+gN+' ['+rowsN+', D] ('+TQ+'×'+D+')',OUT.slice(0,t),lab(outN,t),fn)+'</div>';
- const nt='<div class="note">rms('+inN+L+') = √( Σ '+inN+L+'[k]² / '+D+' + ε ) = √( '+f(sumsq(v))+' / '+D+' + 0.00001 ) = '+f(q)+
- '<br>'+outN+L+'[0] = '+inN+L+'[0] / rms · '+gN+'[0] = '+pm(v[0])+' / '+f(q)+' · '+pm(G[0])+' = '+f(OUT[L][0])+'</div>';
- const full='Σ '+inN+L+'[k]² = '+v.map(x=>pm(+f(x))+'²').join(' + ')+' = '+f(sumsq(v))+'<br>rms = √('+f(sumsq(v))+' / '+D+' + 0.00001) = '+f(q)+'<br><br>'+
- cols(D).map(j=>outN+L+'['+j+'] = '+pm(+f(v[j]))+' / '+f(q)+' · '+pm(G[j])+' = '+f(OUT[L][j])).join('<br>')+'<br><b>'+outN+L+' = '+vecs(OUT[L])+'</b>';
- return {body:body+nt,full}}
-
-function qkv(t,qf,kvf){let h='';const NAME={Q:['Query projection weight','Queries'],K:['Key projection weight','Keys'],V:['Value projection weight','Values']};
- ['Q','K','V'].forEach(n=>{const fn=n==='Q'?qf:kvf;h+='<div class="rowflex">'+
-  mtab(NAME[n][0]+' W_'+n+' [D, H] ('+D+'×'+D+')',W[n],null,wt)+op('→')+
-  mtab(NAME[n][1]+' '+n+' = a·W_'+n+' [T, H] ('+TQ+'×'+D+')',M[n].slice(0,t),lab(n,t),fn)+'</div>'});
- const L=t-1;
- return h+'<div class="note">'+['Q','K','V'].map(n=>n+L+'[0] = Σ_k a'+L+'[k]·W_'+n+'[k][0] = '+A[L].map((v,k)=>pm(+f(v))+'·'+pm(W[n][k][0])).join(' + ')+' = '+f(M[n][L][0])).join('<br>')+'<br>(open the section below to see all '+D+' columns)</div>'}
-function fullQKV(L){return ['Q','K','V'].map(n=>cols(D).map(j=>n+L+'['+j+'] = '+A[L].map((v,k)=>pm(+f(v))+'·'+pm(W[n][k][j])).join(' + ')+' = '+f(M[n][L][j])).join('<br>')+'<br><b>'+n+L+' = '+vecs(M[n][L])+'</b>').join('<br><br>')}
-
-function cacheW(t){const L=t-1,cl=i=>i===L?'new':'cache';
- return '<div class="rowflex">'+mtab('Key cache after write [S, H] ('+t+'×'+D+')',M.K.slice(0,t),lab('K',t),cl)+mtab('Value cache after write [S, H] ('+t+'×'+D+')',M.V.slice(0,t),lab('V',t),cl)+'</div>'+
- '<div class="note">key_cache[row '+L+'] ← K'+L+' = '+vecs(M.K[L])+'<br>value_cache[row '+L+'] ← V'+L+' = '+vecs(M.V[L])+'<br>'+
- 'The cache now holds S = '+t+' rows × H = '+D+' values × 2 (key and value) = '+(t*D*2)+' numbers for this layer and head.</div>'+
- '<div class="desc" style="margin-top:6px">In real systems: SGLang writes with <code>token_to_kv_pool.set_kv_buffer(...)</code> inside the attention backend, just before the attention kernel runs; vLLM writes with its <code>reshape_and_cache</code> kernel into PagedAttention blocks.</div>'}
-
-function sgridS(t,fn){const w=64;let h='<div class="col"><div class="ch">Attention scores Z = Q·Kᵀ/√H [T, S] ('+TQ+'×'+t+') (row i = Z'+'i, cell = Zi[j] = Qi·Kj/√H)</div><div class="sg" style="grid-template-columns:70px repeat('+t+','+w+'px)"><div></div>';
- for(let j=0;j<t;j++)h+='<div class="ch" style="text-align:center;font-size:11px">col '+j+' (K'+j+')</div>';
- for(let i=0;i<t;i++){h+='<div class="ch" style="font-size:11px">row Z'+i+' (Q'+i+')</div>';for(let j=0;j<t;j++){const k=fn(i,j);
-  h+='<div class="cell '+k+'" style="width:'+w+'px;height:32px;flex-direction:column;line-height:1.1">'+(k==='skip'?'<span style="font-size:9.5px">Z'+i+'['+j+']</span>':k==='mask'?'<span style="font-size:9.5px">Z'+i+'['+j+']</span>−∞':'<span style="font-size:9.5px;opacity:.75">Z'+i+'['+j+']</span>'+f(R[i].s[j]))+'</div>'}}
- return h+'</div></div>'}
-const status=rows=>'<div class="status">'+rows.map(([cls,lab,txt])=>'<div><span class="cell '+cls+'"></span><span><b>'+lab+'</b> '+txt+'</span></div>').join('')+'</div>';
-function pgrid(t,fn){let h='<div class="col"><div class="ch">Attention weights P = softmax(Z + causal mask) [T, S] ('+TQ+'×'+t+'), row by row</div><div class="sg" style="grid-template-columns:30px repeat('+t+',42px)"><div></div>';
- for(let j=0;j<t;j++)h+='<div class="ch" style="text-align:center;font-size:11px">col '+j+'</div>';
- for(let i=0;i<t;i++){h+='<div class="ch" style="font-size:11px">P'+i+'</div>';for(let j=0;j<t;j++){const k=fn(i,j);h+=c(k,k==='mask'||k==='skip'?'':f(R[i].p[j]),42)}}return h+'</div></div>'}
-function sline(i){const q=M.Q[i],k0=M.K[0];
- return 'Z'+i+'[0]·√H = Q'+i+'·K0 = Σ_d Q'+i+'[d]·K0[d] = '+q.map((v,d)=>pm(+f(v))+'·'+pm(+f(k0[d]))).join(' + ')+' = '+f(dot(q,k0))+
- '<br>Z'+i+' = Q'+i+'·Kᵀ/√H (H = '+H+') = '+vecs(R[i].s)+'<br>softmax → P'+i+' = '+vecs(R[i].p)}
-function fullS(L){return R[L].s.map((sv,j)=>'Z'+L+'['+j+']·√H = Q'+L+'·K'+j+' = '+M.Q[L].map((v,d)=>pm(+f(v))+'·'+pm(+f(M.K[j][d]))).join(' + ')+' = '+f(dot(M.Q[L],M.K[j]))+'   → ÷√H = ÷√'+H+' = '+f(sv)).join('<br>')+
- '<br><b>Z'+L+' = '+vecs(R[L].s)+'</b><br><b>P'+L+' = softmax(Z'+L+') = '+vecs(R[L].p)+'</b>'}
-
-function oline(i){const r0=R[i];
- return 'O'+i+' = '+r0.p.map((w,j)=>f(w)+'·V'+j).join(' + ')+'<br>O'+i+'[0] = '+r0.p.map((w,j)=>f(w)+'·'+pm(+f(M.V[j][0]))).join(' + ')+' = '+f(r0.o[0])}
-function fullO(L){const p=R[L].p;return cols(D).map(cc=>'O'+L+'['+cc+'] = '+p.map((w,j)=>f(w)+'·'+pm(+f(M.V[j][cc]))).join(' + ')+' = '+f(R[L].o[cc])).join('<br>')+'<br><b>O'+L+' = '+vecs(R[L].o)+'</b>'}
-
-const pickR=(t,k)=>R.slice(0,t).map(r0=>r0[k]);
-function resid1(t,fn){const L=t-1,rr=R[L];
- return '<div class="rowflex">'+mtab('Output projection weight W_O [H, D] ('+D+'×'+D+')',WO,null,wt)+'</div>'+
- '<div class="rowflex">'+mtab('Layer input X [T, D] ('+TQ+'×'+D+')',X.slice(0,t),lab('X',t),fn)+op('+')+mtab('Projected attention output O·W_O [T, D] ('+TQ+'×'+D+')',pickR(t,'d'),null,fn)+op('=')+mtab('Hidden state after attention h [T, D] ('+TQ+'×'+D+')',pickR(t,'h'),lab('h',t),fn)+'</div>'+
- '<div class="note">(O'+L+'·W_O)[0] = '+rr.o.map((v,k)=>pm(+f(v))+'·'+pm(WO[k][0])).join(' + ')+' = '+f(rr.d[0])+'<br>h'+L+'[0] = X'+L+'[0] + (O'+L+'·W_O)[0] = '+pm(X[L][0])+' + '+pm(+f(rr.d[0]))+' = '+f(rr.h[0])+'</div>'}
-function fullR1(L){const rr=R[L];return cols(D).map(cc=>'(O'+L+'·W_O)['+cc+'] = '+rr.o.map((v,k)=>pm(+f(v))+'·'+pm(WO[k][cc])).join(' + ')+' = '+f(rr.d[cc])).join('<br>')+'<br><br>'+
- cols(D).map(cc=>'h'+L+'['+cc+'] = '+pm(X[L][cc])+' + '+pm(+f(rr.d[cc]))+' = '+f(rr.h[cc])).join('<br>')+'<br><b>h'+L+' = '+vecs(rr.h)+'</b>'}
-
-function mlp(t,fn){const L=t-1,rr=R[L];
- return '<div class="rowflex">'+mtab('Gate projection weight W_In1 [D, F] ('+D+'×'+DFF+')',WG,null,wt)+mtab('Up projection weight W_In2 [D, F] ('+D+'×'+DFF+')',WU,null,wt)+mtab('Down projection weight W_Out [F, D] ('+DFF+'×'+D+')',WD,null,wt)+'</div>'+
- '<div class="rowflex">'+mtab('Gate g = m·W_In1 [T, F] ('+TQ+'×'+DFF+')',pickR(t,'g'),lab('g',t),fn)+mtab('Up u = m·W_In2 [T, F] ('+TQ+'×'+DFF+')',pickR(t,'u'),lab('u',t),fn)+'</div>'+
- '<div class="rowflex">'+mtab('SiLU(g) [T, F] ('+TQ+'×'+DFF+')',pickR(t,'sg'),null,fn)+op('⊙ u =')+mtab('s = SiLU(g) ⊙ u [T, F] ('+TQ+'×'+DFF+')',pickR(t,'sw'),lab('s',t),fn)+'</div>'+
- '<div class="rowflex">'+mtab('MLP output y = s·W_Out [T, D] ('+TQ+'×'+D+')',pickR(t,'dn'),lab('y',t),fn)+'</div>'+
- '<div class="note">g'+L+'[0] = Σ_k m'+L+'[k]·W_In1[k][0] = '+rr.m.map((v,k)=>pm(+f(v))+'·'+pm(WG[k][0])).join(' + ')+' = '+f(rr.g[0])+
- '<br>u'+L+'[0] = Σ_k m'+L+'[k]·W_In2[k][0] = '+rr.m.map((v,k)=>pm(+f(v))+'·'+pm(WU[k][0])).join(' + ')+' = '+f(rr.u[0])+
- '<br>SiLU(g'+L+'[0]) = g / (1 + e^(−g)) = '+pm(+f(rr.g[0]))+' / (1 + e^('+fi(-rr.g[0])+')) = '+f(rr.sg[0])+
- '<br>s'+L+'[0] = SiLU(g'+L+'[0]) · u'+L+'[0] = '+pm(+f(rr.sg[0]))+' · '+pm(+f(rr.u[0]))+' = '+f(rr.sw[0])+
- '<br>y'+L+'[0] = Σ_k s'+L+'[k]·W_Out[k][0] = '+rr.sw.map((v,k)=>pm(+f(v))+'·'+pm(WD[k][0])).join(' + ')+' = '+f(rr.dn[0])+'</div>'}
-function fullMLP(L){const rr=R[L];
- return cols(DFF).map(j=>'g'+L+'['+j+'] = '+rr.m.map((v,k)=>pm(+f(v))+'·'+pm(WG[k][j])).join(' + ')+' = '+f(rr.g[j])).join('<br>')+'<br><b>g'+L+' = '+vecs(rr.g)+'</b><br><br>'+
- cols(DFF).map(j=>'u'+L+'['+j+'] = '+rr.m.map((v,k)=>pm(+f(v))+'·'+pm(WU[k][j])).join(' + ')+' = '+f(rr.u[j])).join('<br>')+'<br><b>u'+L+' = '+vecs(rr.u)+'</b><br><br>'+
- cols(DFF).map(j=>'s'+L+'['+j+'] = SiLU('+f(rr.g[j])+') · '+pm(+f(rr.u[j]))+' = '+pm(+f(rr.sg[j]))+' · '+pm(+f(rr.u[j]))+' = '+f(rr.sw[j])).join('<br>')+'<br><b>s'+L+' = '+vecs(rr.sw)+'</b><br><br>'+
- cols(D).map(j=>'y'+L+'['+j+'] = '+rr.sw.map((v,k)=>pm(+f(v))+'·'+pm(WD[k][j])).join(' + ')+' = '+f(rr.dn[j])).join('<br>')+'<br><b>y'+L+' = '+vecs(rr.dn)+'</b>'}
-
-function resid2(t,fn){const L=t-1,rr=R[L];
- return '<div class="rowflex">'+mtab('Hidden state after attention h [T, D] ('+TQ+'×'+D+')',pickR(t,'h'),lab('h',t),fn)+op('+')+mtab('MLP output y [T, D] ('+TQ+'×'+D+')',pickR(t,'dn'),lab('y',t),fn)+op('=')+mtab('Layer output X⁽²⁾ [T, D] ('+TQ+'×'+D+', input of layer 2)',pickR(t,'xn'),lab('X⁽²⁾',t),fn)+'</div>'+
- '<div class="note">X⁽²⁾'+L+'[0] = h'+L+'[0] + y'+L+'[0] = '+pm(+f(rr.h[0]))+' + '+pm(+f(rr.dn[0]))+' = '+f(rr.xn[0])+'</div>'}
-function fullR2(L){const rr=R[L];return cols(D).map(j=>'X⁽²⁾'+L+'['+j+'] = '+pm(+f(rr.h[j]))+' + '+pm(+f(rr.dn[j]))+' = '+f(rr.xn[j])).join('<br>')+'<br><b>X⁽²⁾'+L+' = '+vecs(rr.xn)+'</b>'}
-
-function lmhead(t){const L=t-1,rr=R[L],w=44;
- const cell=(txt,j,cls)=>'<div class="cell '+cls+'" style="width:'+w+'px'+(j===rr.arg?';font-weight:700;border-width:2px':'')+'">'+txt+'</div>';
- let g='<div class="col"><div class="ch">Logits and probabilities of token '+L+' ([1, V], 1×'+VOCAB+' each); the bold column is the greedy choice</div><div class="sg" style="grid-template-columns:76px repeat('+VOCAB+','+w+'px)"><div></div>';
- for(let j=0;j<VOCAB;j++)g+='<div class="ch" style="text-align:center;font-size:11px">id'+j+'</div>';
- g+='<div class="ch" style="font-size:11px">logits</div>'+rr.lg.map((v,j)=>cell(f(v),j,'new')).join('')+'<div class="ch" style="font-size:11px">probability</div>'+rr.pr.map((v,j)=>cell(f(v),j,'new')).join('')+'</div></div>';
- return '<div class="rowflex">'+mtab('Unembedding weight W_unembed [D, V] (language-model head, '+D+'×'+VOCAB+')',WL,null,wt)+'</div><div class="rowflex">'+g+'</div>'+
- '<div class="note">logits'+L+'[0] = Σ_k n'+L+'[k]·W_unembed[k][0] = '+rr.fn.map((v,k)=>pm(+f(v))+'·'+pm(WL[k][0])).join(' + ')+' = '+f(rr.lg[0])+
- '<br>probability'+L+'[j] = e^(logits'+L+'[j]) / Σ_i e^(logits'+L+'[i])'+
- '<br><b>Greedy choice: next token id = '+rr.arg+' (probability '+f(rr.pr[rr.arg])+')</b>'+
- (t<TMAX?'<br>The slider\'s next id is fixed at '+IDS[t]+', whatever this prediction is.':'')+'</div>'}
-function fullLM(L){const rr=R[L],ex=rr.lg.map(v=>Math.exp(v)),z=ex.reduce((a,b)=>a+b,0);
- return cols(VOCAB).map(j=>'logits'+L+'['+j+'] = '+rr.fn.map((v,k)=>pm(+f(v))+'·'+pm(WL[k][j])).join(' + ')+' = '+f(rr.lg[j])).join('<br>')+
- '<br><br>Σ_i e^(logits'+L+'[i]) = '+ex.map(f).join(' + ')+' = '+f(z)+'<br>'+
- cols(VOCAB).map(j=>'probability'+L+'['+j+'] = e^('+f(rr.lg[j])+') / '+f(z)+' = '+f(ex[j])+' / '+f(z)+' = '+f(rr.pr[j])).join('<br>')+
- '<br><b>argmax = id '+rr.arg+'</b>'}
-function flowSVG(t,kv){
- const BH=38,RH=48,L=t-1,rr=R[L],top=56,yb=top+L*RH+BH,HT=yb+80; // BH fits the stacked MathML fraction
- const oc=j=>j===L?'d-amber':(kv?'d-teal':'d-coral'),src=j=>j===L?'new':(kv?'cache':'again');
- const bx=(cls,x,y,w,h,txt)=>'<g class="dn '+cls+'"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="6"/><text x="'+(x+w/2)+'" y="'+(y+h/2)+'" style="font-size:13px">'+txt+'</text></g>';
- // nw: the new token's projections, drawn in the new-token colour
- const ar=(x1,y1,x2,y2,nw)=>'<line class="ln'+(nw?' nw':'')+'" x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" marker-end="url(#ah2'+(nw?'n':'')+')"/>';
- const pa=(d,nw)=>'<path class="ln'+(nw?' nw':'')+'" d="'+d+'" marker-end="url(#ah2'+(nw?'n':'')+')"/>';
- const mk=(id,c)=>'<marker id="'+id+'" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var('+c+')"/></marker>';
- let g='<svg viewBox="0 0 940 '+HT+'" style="width:100%;max-width:940px;display:block;margin:10px 0" role="img"><title>How token '+L+' uses the keys and values</title>'+
- '<defs>'+mk('ah2','--text-muted')+mk('ah2n','--new-bd')+'</defs>';
- const lb=(x,y,s,a,nw)=>'<text class="lb" x="'+x+'" y="'+y+'" text-anchor="'+(a||'middle')+'" style="font-size:11px'+(nw?';fill:var(--new-bd)':'')+'">'+s+'</text>';
- // italic symbol + subscript, as in LaTeX; text after it goes in '<tspan dy="-3">' to undo the shift
- const sb=(b,s)=>'<tspan font-style="italic">'+b+'</tspan><tspan dy="3" style="font-size:75%'+(/[A-Z]/.test(s)?';font-style:italic':'')+'">'+s+'</tspan>';
- const mi=s=>'<mi>'+s+'</mi>',ms=(b,s)=>'<msub>'+mi(b)+'<mn>'+s+'</mn></msub>',br=s=>'<mo stretchy="false">'+s+'</mo>';
- // score formula as MathML, like attention.html: Z_L[j] = (Q_L·K_j)/√H = value; displaystyle keeps the fraction full size,
- // the sign sits inside <mn> so it is not spaced as a binary minus
- const zb=(y,j)=>'<g class="dn d-amber"><rect x="262" y="'+y+'" width="190" height="'+BH+'" rx="6"/><foreignObject x="262" y="'+y+'" width="190" height="'+BH+'"><div xmlns="http://www.w3.org/1999/xhtml" class="zf"><math displaystyle="true">'+
-  ms('Z',L)+br('[')+'<mn>'+j+'</mn>'+br(']')+'<mo>=</mo><mfrac><mrow>'+ms('Q',L)+'<mo>·</mo>'+ms('K',j)+'</mrow><msqrt>'+mi('H')+'</msqrt></mfrac><mo>=</mo><mn>'+f(rr.s[j]).replace('-','−')+'</mn></math></div></foreignObject></g>';
- // gray group = one op over all rows; a single arrow into it = an input every row shares
- const grp=(x,w)=>'<g class="dn d-gray"><rect class="grp" x="'+x+'" y="'+(top-6)+'" width="'+w+'" height="'+(t*RH+2)+'" rx="8"/></g>';
- const hd=[[45,'Input <tspan font-style="italic">a</tspan>'],[160,'Keys'],[357,'3. Scores: row '+sb('Z',L)],[515,'3. Weights P'],[648,'4. Weight × value'],[842,'Output: row '+sb('O',L)+'<tspan dy="-3"> of </tspan><tspan font-style="italic">O</tspan>']];
- hd.forEach(([x,tx])=>g+='<text class="lb" x="'+x+'" y="22" text-anchor="middle" style="font-weight:500">'+tx+'</text>');
- g+='<text class="lb" x="357" y="40" text-anchor="middle" style="font-size:11.5px">all S = '+t+' computed this step (new '+sb('Q',L)+'<tspan dy="-3">)</tspan></text><text class="lb" x="648" y="40" text-anchor="middle" style="font-size:11.5px">V decides what</text>';
- g+=grp(256,202)+grp(470,90)+(kv?'':grp(12,66)+grp(644,82))+'<text class="lb" x="515" y="'+(yb+24)+'" text-anchor="middle" style="font-size:11.5px">softmax: sum = 1</text>';
- for(let j=0;j<t;j++){const y=top+j*RH,cy=y+BH/2,w=rr.p[j];
-  if(!kv||j===L)g+=bx(oc(j),20,y,50,BH,sb('a',j))+ar(70,cy,128,cy,j===L)+lb(99,cy-5,'·'+sb('W','K'),0,j===L); // with a cache only the new row is projected
-  g+=bx(oc(j),130,y,60,BH,sb('K',j))+lb(195,cy+4,src(j),'start')+
-   ar(234,cy,260,cy)+zb(y,j)+ar(452,cy,470,cy)+
-   '<rect x="480" y="'+(y+BH-10)+'" width="'+(70*w).toFixed(1)+'" height="5" rx="2" fill="#EF9F27"/>'+
-   '<text x="515" y="'+(cy-2)+'" text-anchor="middle" dominant-baseline="central" style="font-size:13px;font-family:var(--font-mono);fill:var(--text-primary)">'+f(w)+'</text>'+
-   ar(560,cy,576,cy)+'<text x="608" y="'+cy+'" text-anchor="middle" dominant-baseline="central" style="font-size:13px;font-family:var(--font-mono);fill:var(--text-primary)">'+f(w)+' ×</text>'+bx(oc(j),650,y,70,BH,sb('V',j))+
-   '<path class="ln" d="M720 '+cy+'H732"/>'} // stub from V_j into the sum bracket
- // band under the rows: a (a_L with a cache) -> W_Q -> Q_L -> up into the scores group; a -> W_V -> up into V (V_L with a cache)
- const y1=yb+34,y2=yb+64,s0=kv?yb:yb+6; // Q box is a full-height box: y1 clears the groups, y2 runs under the Q box
- g+=pa('M55 '+s0+'V'+y1+'H124',1)+lb(90,y1-5,'·'+sb('W','Q'),0,1)+bx('d-amber',126,y1-BH/2,44,BH,sb('Q',L))+
-  pa('M170 '+y1+'H357V'+(yb+8))+lb(349,y1-6,'same '+sb('Q',L)+'<tspan dy="-3"> for every row</tspan>','end')+
-  pa('M35 '+s0+'V'+y2+'H685V'+(s0+2),1)+lb(240,y2-5,'·'+sb('W','V'),0,1); // new colour in both panels: it always yields V_L
- const sx=764,sy=top+L*RH/2+BH/2; // + sits on the middle of the V rows; the weights are already printed as "w ×"
- g+='<path class="ln" d="M732 '+(top+BH/2)+'V'+(yb-BH/2)+'"/>'+ar(732,sy,sx-15,sy)+
-  '<g class="dn d-gray"><circle cx="'+sx+'" cy="'+sy+'" r="13"/><text x="'+sx+'" y="'+sy+'">+</text></g>'+ar(sx+13,sy,800,sy)+
-  bx('d-purple',802,sy-BH/2,80,BH,sb('O',L))+'</svg>';
- const legend='<div class="legend" style="margin:0 0 4px"><span><span class="cell new"></span>computed this step</span>'+(kv?'<span><span class="cell cache"></span>read from KV cache</span>':'<span><span class="cell redo"></span>recomputed (no cache)</span>')+'</div>';
- return '<div class="sub">K sets the weights, V supplies what is added; the numbers are the steps below</div>'+legend+g}
-function cum(t,g){let s=0;for(let k=1;k<=t;k++)s+=g(k);return s}
-function build(t,kv){
- TQ=kv?1:t;KV=kv;
- const L=t-1,old=i=>i===L?'new':'redo',only=i=>i===L?'new':'skip';
- const st=kv?only:old,kvc=kv?(i=>i===L?'new':'cache'):old;
- const Pfn=kv?((i,j)=>i!==L?'skip':j>i?'mask':'new'):((i,j)=>j>i?'mask':old(i));
- const rows=kv?'new token only (T = 1)':t===1?'1 row (T = S = 1)':'all '+t+' rows (T = S)';
- const n1=normBlock(t,st,X,A,G1,'X','a','γ₁','input_layernorm');
- const n2=normBlock(t,st,R.map(r0=>r0.h),R.map(r0=>r0.m),G2,'h','m','γ₂','post_attention_layernorm');
- // overview first: the whole attention path of the new token, before the step-by-step sections
- let h='<div class="sec" data-step="ov">'+head('ov','Attention overview','how token '+L+' uses the keys and values','steps 2 to 4')+flowSVG(t,kv)+'</div>'+
- sec(0,'X = emb[ids]',kv?'only the new id '+IDS[L]:rows)+emb(t,st)+'</div>'+
- sec(1,'a = RMSNorm(X; γ₁)',rows)+n1.body+det('s1','Show all '+D+' columns of a'+L,n1.full)+'</div>'+
- sec(2,'Q = a·W_Q, K = a·W_K, V = a·W_V',rows)+(kv?status([['new','Computed this step:','Q'+L+', K'+L+', V'+L+' (only the new token\'s row of each matrix: 3 vector-matrix products).'],['cache','Read from the KV cache:',L?'K0…K'+(L-1)+' and V0…V'+(L-1)+' (not recomputed).':'nothing yet (this is the first token).'],['skip','Not needed:',L?'Q0…Q'+(L-1)+' (old queries are never used again, so they are not cached).':'nothing.']]):status([['new','Computed for the new token:','Q'+L+', K'+L+', V'+L+'.'],['redo','Recomputed:',L?'Q0…Q'+(L-1)+', K0…K'+(L-1)+', V0…V'+(L-1)+' (identical to the previous step: '+(3*L)+' wasted vector-matrix products).':'nothing.']]))+qkv(t,st,kvc)+det('s2','Show all '+D+' columns of Q'+L+', K'+L+', V'+L,fullQKV(L))+'</div>';
- if(kv)h+=sec('2b','append K'+L+' and V'+L,'row '+L)+cacheW(t)+'</div>';
- h+=sec(3,'Z = Q·Kᵀ/√H, P = softmax(Z + causal mask)',(kv||t===1?'1 query':t+' queries')+' × '+t+(t===1?' key':' keys'))+(kv?status([['new','Computed this step: row Z'+L,'= [Z'+L+'[0], …, Z'+L+'['+L+']] = [Q'+L+'·K0, …, Q'+L+'·K'+L+'] / √H → '+t+' new dot products, then softmax gives row P'+L+'. Every score in this row is new because Q'+L+' is new, even when the key comes from the cache.'],['cache','Read from the KV cache:',L?'K0…K'+(L-1)+' (used inside the new dot products).':'nothing yet.'],['skip','Not computed:',L?'rows Z0…Z'+(L-1)+' and P0…P'+(L-1)+'. Row Zi uses Qi, so it was computed at S = i+1 and is never needed again. Note that Z'+L+'[0] = Q'+L+'·K0/√H is not Z0[0] = Q0·K0/√H: same key, different query.':'nothing.']]):status([['new','Computed for the new token: row Z'+L,'('+t+' dot products), then row P'+L+'.'],['redo','Recomputed:',L?'rows Z0…Z'+(L-1)+' and P0…P'+(L-1)+' ('+(L*(L+1)/2)+' dot products, identical to earlier steps). The old tokens\' outputs of this layer are the inputs from which the next layer recomputes their K and V, so without a cache these rows are needed; with one layer, as here, nothing uses them.':'nothing.']]))+'<div class="rowflex">'+sgridS(t,Pfn)+op('softmax →')+pgrid(t,Pfn)+'</div>'+'<div class="note">'+sline(L)+'</div>'+det('s3','Show every dot product Q'+L+'·K_j in full',fullS(L))+'</div>'+
- sec(4,'O = P·V',rows)+(kv?status([['cache','Read from the KV cache:',L?'V0…V'+(L-1)+' (each multiplied by its weight in the new row P'+L+').':'nothing yet.']]):'')+'<div class="rowflex">'+mtab('Attention output O = P·V [T, H] ('+TQ+'×'+D+')',pickR(t,'o'),lab('O',t),st)+'</div><div class="note">'+oline(L)+'</div>'+det('s4','Show all '+D+' columns of O'+L,fullO(L))+'</div>'+
- sec(5,'h = X + O·W_O',rows)+resid1(t,st)+det('s5','Show all '+D+' columns of O'+L+'·W_O and h'+L,fullR1(L))+'</div>'+
- sec(6,'m = RMSNorm(h; γ₂)',rows)+n2.body+det('s6','Show all '+D+' columns of m'+L,n2.full)+'</div>'+
- sec(7,'y = (SiLU(m·W_In1) ⊙ (m·W_In2))·W_Out',rows)+mlp(t,st)+det('s7','Show all columns of g'+L+', u'+L+', s'+L+' and y'+L,fullMLP(L))+'</div>'+
- sec(8,'X⁽²⁾ = h + y (output of layer 1)',rows)+resid2(t,st)+det('s8','Show all '+D+' columns of X⁽²⁾'+L,fullR2(L))+
- (kv?'<div class="note" style="font-family:var(--font-sans)">✓ Every number of row '+L+' is identical to the no-cache version above</div>':'')+'</div>';
- TQ=1; // steps 9 and 10 use the last token only
- const n3=normBlock(t,only,R.map(r0=>r0.xn),R.map(r0=>r0.fn),G3,'X⁽²⁾','n','γ_f','model.norm','1');
- h+=sec(9,'n = RMSNorm(X⁽²⁾; γ_f)','last token only')+n3.body+det('s9','Show all '+D+' columns of n'+L,n3.full)+'</div>'+
- sec(10,'logits = n·W_unembed, probability = softmax(logits)','last token only')+lmhead(t)+det('s10','Show all '+VOCAB+' logits and probabilities of token '+L,fullLM(L))+'</div>';
- h+=kv?'<div class="stat">This step: <b>'+t+'</b> dot products, <b>1</b> row through RMSNorm, Q/K/V projections and the MLP. Cumulative dot products <b>'+cum(t,k=>k)+'</b>. The cache holds <b>'+t+'</b> key/value pairs.</div>'
-      :'<div class="stat">This step: <b>'+(t*(t+1)/2)+'</b> dot products, <b>'+t+'</b> rows through RMSNorm, Q/K/V projections and the MLP. Cumulative dot products <b>'+cum(t,k=>k*(k+1)/2)+'</b>, cumulative rows <b>'+cum(t,k=>k)+'</b>.</div>';
- return h}
-function render(t){
- document.getElementById('tv').textContent=t;
- document.getElementById('a').innerHTML=build(t,false);document.getElementById('b').innerHTML=build(t,true);
- ['a','b'].forEach(pn=>document.querySelectorAll('#'+pn+' .sec[data-step]').forEach(e=>e.id=pn+'-s'+e.dataset.step));
- document.querySelectorAll('details').forEach(d=>d.addEventListener('toggle',()=>{const k=d.dataset.k;if(d.open)OPEN.add(k);else OPEN.delete(k);
-  document.querySelectorAll('details[data-k="'+k+'"]').forEach(o=>{if(o!==d&&o.open!==d.open)o.open=d.open})}))}
-function keepView(t){
- const barH=document.getElementById('controls').getBoundingClientRect().bottom;
- let key=null,off=0;
- outer:for(const sc of document.querySelectorAll('.sec[id]')){if(sc.getBoundingClientRect().bottom<=barH)continue;
-  const ch=sc.children;for(let k=0;k<ch.length;k++){const r=ch[k].getBoundingClientRect();if(r.bottom>barH){key=[sc.id,k];off=r.top;break outer}}}
- render(t);
- if(key){const sc=document.getElementById(key[0]),el=sc&&(sc.children[key[1]]||sc);
-  if(el){const d=el.getBoundingClientRect().top-off;if(Math.abs(d)>1)window.scrollBy({top:d,behavior:'instant'})}}}
+function render(t){document.getElementById('tv').textContent=t;showPanels(t,[['a','redo'],['b','cache']]);
+ document.getElementById('ho-strip').innerHTML=t>1?'<div>The strip reads the current step as the first one after prefill; in later steps the token comes from the step before.</div>'+handoffHTML(t-1):''}
 // End-to-end diagram: one decode step as stages. b = boxes lit, p = paths a dot travels, w = stage that appends the cache row, r = stage that reads all rows, h = stage that hands the output token to the top box.
-// Words are illustrative only: the panels use random weights, so their token ids and greedy choices do not spell this sentence.
-const WORDS=['Never','Gonna','give','you','up','never','gonna','let','you','down'],DG_MS=500,RM=matchMedia('(prefers-reduced-motion: reduce)');
-const dq=s=>'"'+s+'"',nextW=t=>t<WORDS.length?dq(WORDS[t]):'the next token';
+const DG_MS=500,RM=matchMedia('(prefers-reduced-motion: reduce)');
 // x(L, R[L], t) = side callout of the stage: i/m/o = input, intermediate, output tensors [name, value, book shape letters]; op = the computation; s = panel steps it links to.
 // Values are the KV cache panel's own arrays (newest row L = t-1), so callout and panel always show the same numbers.
 const sz=(a,b)=>' ('+a+'×'+b+')';
 const STAGES=[
- {b:['tok'],p:[],c:t=>'Input: '+dq(WORDS[t-1])+' (token '+(t-1)+'), the token sampled in the previous step.',
+ {b:['tok'],p:[],c:t=>'Input: '+dq(WORDS[t-1])+' (token '+(t-1)+'), '+(t>1?'chosen in the step before: by prefill or by a decode step.':'the first token, with no step before it.'),
   x:L=>({op:'Position '+L+' of the sequence.',o:[['id',IDS[L]]]})},
  {b:['emb'],p:['emb'],c:()=>'Embedding lookup: the token id selects one row of the embedding table, X⁽¹⁾.',
   x:L=>({i:[['id',IDS[L]]],op:'X'+L+' = emb[id]: row '+IDS[L]+' of emb [V, D]'+sz(VOCAB,D),o:[['X'+L,X[L],'T, D']],s:['0']})},
@@ -486,7 +128,12 @@ const Dg=(()=>{const $=id=>document.getElementById(id),N=STAGES.length,WR=STAGES
   $('dg-body').innerHTML=s?dgBody(s.x(t-1,R[t-1],t),t-1):'';
   $('dg-ex').textContent='the sequence so far is '+dq(WORDS.slice(0,t).join(' '))+', and the model produces '+nextW(t);
   $('dg-newtxt').textContent='Output token: '+nextW(t);
-  $('dg-intxt').textContent='Input token: '+(s&&s.h?nextW(t):dq(WORDS[t-1]))} /* hand-off stage: the output token is now the top box's input */ function stage(){cancelAnimationFrame(raf);draw();
+  const h=!!(s&&s.h); // hand-off stage: the output token is now the top box's input
+  $('dg-intxt').textContent='Input token: '+(h?nextW(t):dq(WORDS[t-1]));
+  document.querySelector('#dg-tok .t2').textContent=h?'from the previous step':t>1?'from prefill (first step) or the previous step':'first token: nothing before it';
+  const back=!h&&t>1,a=document.querySelector('#dg-links a'),tip=back?'Go to the end of prefill, which produced this token when it is the first new one':'Go to step 0. Embedding lookup'; // first <a> = top box
+  a.setAttribute('href',back?'prefill.html?s='+(t-1)+'#dg-new':'#b-s0');a.setAttribute('aria-label',tip);a.querySelector('title').textContent=tip}
+ function stage(){cancelAnimationFrame(raf);draw();
   const ps=RM.matches?[]:STAGES[i].p.map(k=>$('dg-p-'+k)),t0=performance.now();
   dots.innerHTML=ps.map(()=>'<circle r="6"/>').join('');
   const tick=now=>{const f=Math.min(1,(now-t0)/DG_MS);
@@ -510,7 +157,9 @@ pb.onclick=()=>{if(playing){stopPlay();return}
  playFrom(+sl.value,mid?i:0)};
 document.getElementById('dg-prev').onclick=()=>{stopPlay();Dg.go(Dg.i-1)};
 document.getElementById('dg-next').onclick=()=>{stopPlay();Dg.go(Dg.i+1)};
-render(3);Dg.set(3);
+const s0=Math.min(TMAX,Math.max(1,Math.trunc(+new URLSearchParams(location.search).get('s'))||4)); // ?s=N, linked from prefill.html
+sl.value=s0;render(s0);Dg.set(s0);
+if(location.hash)document.getElementById(location.hash.slice(1))?.scrollIntoView(); // step sections exist only after render
 </script>
 </body>
 </html>

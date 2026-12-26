@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prefill: filling the KV cache from the prompt</title>
+<link rel="stylesheet" href="layer.css">
+<style>
+.formula ul{margin:4px 0;padding-left:20px}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;margin:8px 0}
+th,td{border:0.5px solid var(--border);padding:5px 10px;text-align:left;vertical-align:top}
+th{font-weight:500;color:var(--text-primary)}
+</style>
+</head>
+<body>
+<main>
+<p class="lead"><a href="index.html" style="color:var(--text-primary)">Home</a></p>
+<h1>Prefill: filling the KV cache from the prompt</h1>
+<p class="lead">Generating text with a language model starts with <b>prefill</b>: the whole prompt goes through the model in one pass. This page follows that pass through a toy version of one Llama-style decoder layer with vocabulary size V = 16, model dimension D = 10, a single attention head (N = K = 1) with head dimension H = 10, and MLP hidden dimension F = 16. The weights come from a fixed random seed and all numbers are computed live. The notation follows <i>How To Scale Your Model</i> (see References at the bottom).</p>
+<p class="lead"><a href="decode.html" style="color:var(--text-primary)">Next page: decode, one token at a time, with vs. without a KV cache →</a></p>
+<nav class="toc" id="toc"><div class="h">Contents</div><ol style="list-style:none;padding-left:0"><li><a href="#what">What prefill does</a></li><li><a href="#notation">Notation</a></li><li><a href="#formulas">Formulas of one decoder layer</a></li><li><a href="#diagram">One prefill pass, end to end (diagram)</a></li><li><a href="#controls">Slider: S, the prompt length</a></li></ol><div class="h" style="margin-top:6px"><a href="#panel-p">The pass, step by step</a></div><ol style="list-style:none;padding-left:0"><li><a href="#p-sov">Attention overview</a></li><li><a href="#p-s0">0. Embedding lookup</a></li><li><a href="#p-s1">1. Input RMSNorm</a></li><li><a href="#p-s2">2. Query, key, value projections</a></li><li><a href="#p-s2b">2b. Write to KV cache</a></li><li><a href="#p-s3">3. Attention scores and weights</a></li><li><a href="#p-s4">4. Attention output</a></li><li><a href="#p-s5">5. Output projection and first residual add</a></li><li><a href="#p-s6">6. Post-attention RMSNorm</a></li><li><a href="#p-s7">7. MLP (SwiGLU)</a></li><li><a href="#p-s8">8. Second residual add</a></li><li><a href="#p-s9">9. Final RMSNorm</a></li><li><a href="#p-s10">10. Unembedding (LM head) and next-token choice</a></li></ol><ol style="list-style:none;padding-left:0;margin-top:6px"><li><a href="#handoff">Handoff to decode</a></li><li><a href="#compare">Prefill vs. decode</a></li><li><a href="#references">References</a></li></ol></nav>
+<div class="formula" id="what">
+<div><b>What prefill does</b></div>
+<div>Example: the prompt is "Never Gonna give" (S = 3 tokens). Prefill runs all three tokens through every layer together (T = S) and produces two things:</div>
+<ul><li><b>A filled KV cache:</b> the keys and values of every prompt token, in every layer. Prefill itself does not need to read it: all keys and values are computed in this same pass. They are saved so that decode does not have to compute them again.</li><li><b>The first new token:</b> chosen from the logits of the last prompt token, here "you" (only that row is needed in steps 9 and 10).</li></ul>
+<div>The prompt can be processed in one pass because all its tokens are already known. The tokens after it are not: each one has to be chosen before the next can be computed. That one-at-a-time phase is <b>decode</b>, covered on the <a href="decode.html">next page</a>.</div>
+</div>
+<div class="formula" id="notation">
+<div><b>Notation</b> (symbol, meaning, value on this page):</div>
+<div class="eq">B = 1       batch size (one sequence)
+L           number of layers (this page shows layer 1 only)
+ℓ           layer index, 1 to L; the dashed box in the diagram is any layer ℓ
+S           key/value length: tokens so far; on this page the prompt length, set by the slider (1 to 9)
+T           query length: rows of Q, the tokens run through the layer in this pass; in prefill T = S
+V = 16      vocabulary size (vocab); V is also the value tensor, as in the book
+D = 10      model dimension (d_model)
+F = 16      MLP hidden dimension (d_ff)
+H = 10      head dimension (d_k = d_v)
+N = K = 1   query heads and key/value heads, so G = N/K = 1; K is also the key tensor
+X⁽ˡ⁾        input of layer ℓ; X⁽¹⁾ is the embedding output, X⁽ᴸ⁺¹⁾ the output of the last layer
+X           short for X⁽ˡ⁾ of the layer shown; in the panels ℓ = 1, so X = X⁽¹⁾ and the layer output is X⁽²⁾
+X2, K2, h2  row of token 2 (counted from 0); a raised ⁽²⁾ is a layer, a plain 2 is a token</div>
+<div>A shape such as <code>W_Q [D, H]</code> lists the book's letters, followed by this page's numbers as rows×columns. Because N = K = 1 and B = 1, those axes are dropped (the book's W_Q [D, N, H] becomes [D, H]).</div>
+</div>
+<div class="formula" id="formulas">
+<div><b>One decoder layer</b> (Llama order, every weight belongs to this layer):</div>
+<div class="eq">a = RMSNorm(X; γ₁)                                   input RMSNorm (input_layernorm)
+Q = a·W_Q,  K = a·W_K,  V = a·W_V                    query, key and value projections
+O = softmax(Q·Kᵀ / √H + causal mask) · V             scaled dot-product attention
+h = X + O·W_O                                        output projection + residual connection
+m = RMSNorm(h; γ₂)                                   post-attention RMSNorm (post_attention_layernorm)
+y = (SiLU(m·W_In1) ⊙ (m·W_In2)) · W_Out              SwiGLU MLP (gating einsum)
+X⁽²⁾ = h + y                                         residual connection; the layer output, X⁽ˡ⁺¹⁾ in the diagram</div>
+<div><b>Root mean square normalization:</b> <code>RMSNorm(v; γ)[i] = v[i] / √(mean(v²) + ε) · γ[i]</code>, ε = 1e-5. <b>SiLU:</b> <code>SiLU(z) = z · sigmoid(z) = z / (1 + e^(−z))</code>. ⊙ is element-wise multiplication.</div>
+<div>X⁽²⁾ is the input of layer 2, which repeats the same steps with its own weights and its own KV cache. After the last layer: <code>logits = RMSNorm(X⁽ᴸ⁺¹⁾; γ_f)[last token] · W_unembed</code> (W_unembed [D, V] is the LM head, lm_head in Llama), then the sampler picks the next token id. This page computes one layer and treats it as the last (L = 1), so X⁽ᴸ⁺¹⁾ = X⁽²⁾ and steps 9 and 10 use X⁽²⁾.</div>
+<div><b>Left out on purpose:</b> rotary position embedding (RoPE, applied to Q and K in Llama right after the projections), multiple heads and grouped-query attention (here N = K = 1), and the layers after layer 1 (steps 9 and 10 treat layer 1 as the last layer). Like Llama, no projection has a bias.</div>
+</div>
+<div class="formula" id="diagram">
+<div><b>One prefill pass, end to end</b> (example: <span id="dg-ex"></span>)</div>
+<div id="ho-strip"></div>
+<div class="dgwrap"><svg id="dg" viewBox="0 0 900 1260" style="width:100%;display:block" role="group">
+<title>One prefill pass through a decoder-only Transformer that fills the KV cache</title>
+<desc>All S prompt token ids are looked up in the embedding table and pass together through L decoder layers. Each layer writes S rows of keys and values to its own KV cache. Only the last row goes through the final RMSNorm, the unembedding and the sampler, which gives the first new token.</desc>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--text-muted)"/></marker></defs>
+<rect x="50" y="215" width="470" height="730" rx="14" fill="none" stroke="var(--text-muted)" stroke-dasharray="6 5"/>
+<text class="lb" x="508" y="234" text-anchor="end">layer ℓ, repeated for ℓ = 1 … L</text><text class="lb" x="508" y="251" text-anchor="end">(each layer has its own weights)</text>
+<text class="lb" transform="translate(84 468) rotate(-90)" text-anchor="middle">residual stream</text>
+<path id="dg-p-emb" class="ln" d="M300 70V118" marker-end="url(#ah)"/><path id="dg-p-norm1" class="ln" d="M300 170V286" marker-end="url(#ah)"/><path id="dg-p-proj" class="ln" d="M300 336V380" marker-end="url(#ah)"/><path id="dg-p-q" class="ln" d="M300 428V472" marker-end="url(#ah)"/><path id="dg-p-wo" class="ln" d="M300 534V582" marker-end="url(#ah)"/><path id="dg-p-add1" class="ln" d="M300 630V676" marker-end="url(#ah)"/><path id="dg-p-mlp" class="ln" d="M300 710V774" marker-end="url(#ah)"/><path id="dg-p-add2" class="ln" d="M300 836V882" marker-end="url(#ah)"/><path id="dg-p-head" class="ln" d="M300 916V988" marker-end="url(#ah)"/><path id="dg-p-samp" class="ln" d="M300 1040V1088" marker-end="url(#ah)"/><path id="dg-p-new" class="ln" d="M300 1140V1188" marker-end="url(#ah)"/><path id="dg-p-res1" class="ln" d="M300 242H100V694H282" marker-end="url(#ah)"/><path id="dg-p-res2" class="ln" d="M300 730H100V900H282" marker-end="url(#ah)"/><path id="dg-p-write" class="ln" d="M430 405H578" marker-end="url(#ah)"/>
+<circle cx="300" cy="242" r="3" fill="var(--text-muted)"/><circle cx="300" cy="730" r="3" fill="var(--text-muted)"/>
+<text class="lb" data-for="emb" x="312" y="99">S token ids</text><text class="lb" data-for="norm1" x="312" y="200">X⁽¹⁾ [S, D]</text><text class="lb" data-for="norm1" x="312" y="274">X = X⁽ˡ⁾ [S, D]</text><text class="lb" data-for="proj" x="312" y="363">a [S, D]</text><text class="lb" data-for="q" x="312" y="455">Q, K, V [S, H] each</text><text class="lb" data-for="wo" x="312" y="563">O [S, H]</text><text class="lb" data-for="add1" x="312" y="658">O·W_O [S, D]</text><text class="lb" data-for="mlp" x="312" y="757">h [S, D]</text><text class="lb" data-for="add2" x="312" y="863">y [S, D]</text><text class="lb" data-for="head" x="312" y="969">only the last prompt token's row [1, D]</text><text class="lb" data-for="samp" x="312" y="1069">logits [1, V]</text><text class="lb" data-for="new" x="312" y="1169">next token id</text><text class="lb" data-for="res1" x="190" y="686" text-anchor="middle">X (unchanged)</text><text class="lb" data-for="res2" x="190" y="892" text-anchor="middle">h (unchanged)</text><text class="lb" data-for="write" x="475" y="396" text-anchor="middle">2b. write K, V</text>
+<text class="lb eqn" x="326" y="699">5. h = X + O·W_O</text><text class="lb eqn" x="326" y="897">8. X⁽ˡ⁺¹⁾ = h + y</text><text class="lb" x="326" y="916">(input of layer ℓ+1)</text>
+<g id="dg-tok" class="dn d-gray"><rect x="140" y="20" width="320" height="50" rx="8"/><text id="dg-intxt" x="300.0" y="37.0">Prompt</text><text class="t2" x="300.0" y="56.0">S token ids, all at once</text></g><g id="dg-emb" class="dn d-blue"><rect x="140" y="120" width="320" height="50" rx="8"/><text x="300.0" y="145">0. Embedding lookup</text></g><g id="dg-norm1" class="dn d-purple"><rect x="170" y="290" width="260" height="46" rx="8"/><text x="300.0" y="313">1. Input RMSNorm</text></g><g id="dg-proj" class="dn d-purple"><rect x="170" y="382" width="260" height="46" rx="8"/><text x="300.0" y="396">2. Query, key, value projections</text><text class="t2" x="300.0" y="416">W_Q, W_K, W_V</text></g><g id="dg-attn" class="dn d-blue"><rect x="170" y="474" width="260" height="60" rx="8"/><text x="300.0" y="487">3, 4. Attention</text><text class="t2" x="300.0" y="506">3. P = softmax(Q·Kᵀ/√H + mask)</text><text class="t2" x="300.0" y="523">4. O = P·V</text></g><g id="dg-wo" class="dn d-purple"><rect x="170" y="584" width="260" height="46" rx="8"/><text x="300.0" y="607">5. Output projection W_O</text></g><g id="dg-add1" class="dn d-gray"><circle cx="300" cy="694" r="16"/><text x="300" y="694">+</text></g><g id="dg-mlp" class="dn d-amber"><rect x="170" y="776" width="260" height="60" rx="8"/><text x="300.0" y="796">6. Post-attention RMSNorm</text><text x="300.0" y="817">7. MLP (SwiGLU)</text></g><g id="dg-add2" class="dn d-gray"><circle cx="300" cy="900" r="16"/><text x="300" y="900">+</text></g><g id="dg-head" class="dn d-green"><rect x="140" y="990" width="320" height="50" rx="8"/><text x="300.0" y="1005">9. Final RMSNorm</text><text x="300.0" y="1026">10. Unembedding W_unembed (LM head)</text></g><g id="dg-samp" class="dn d-green"><rect x="140" y="1090" width="320" height="50" rx="8"/><text x="300.0" y="1115">10. Next-token choice (softmax, sampler)</text></g><g id="dg-new" class="dn d-gray"><rect x="140" y="1190" width="320" height="50" rx="8"/><text id="dg-newtxt" x="300.0" y="1206">First new token</text><text class="t2" x="300.0" y="1226">end of prefill = input of the first decode step →</text></g><g id="dg-kv" class="dn d-teal"><rect x="580" y="364" width="250" height="232" rx="8"/><text x="705" y="386">KV cache (this layer)</text><text class="t2" x="705" y="406">saved for decode, one per layer</text></g><g id="dg-rows"></g>
+<g id="dg-links"><a href="#p-s0" aria-label="Go to step 0. Embedding lookup"><title>Go to step 0. Embedding lookup</title><rect x="140" y="20" width="320" height="50" rx="6"/></a><a href="#p-s0" aria-label="Go to step 0. Embedding lookup"><title>Go to step 0. Embedding lookup</title><rect x="140" y="120" width="320" height="50" rx="6"/></a><a href="#p-s1" aria-label="Go to step 1. Input RMSNorm"><title>Go to step 1. Input RMSNorm</title><rect x="170" y="290" width="260" height="46" rx="6"/></a><a href="#p-s2" aria-label="Go to step 2. Query, key, value projections"><title>Go to step 2. Query, key, value projections</title><rect x="170" y="382" width="260" height="46" rx="6"/></a><a href="#p-s2b" aria-label="Go to step 2b. Write to KV cache"><title>Go to step 2b. Write to KV cache</title><rect x="580" y="364" width="250" height="232" rx="6"/></a><a href="#p-s3" aria-label="Go to step 3. Attention scores and weights"><title>Go to step 3. Attention scores and weights</title><rect x="170" y="474" width="170" height="60" rx="6"/></a><a href="#p-s4" aria-label="Go to step 4. Attention output"><title>Go to step 4. Attention output</title><rect x="340" y="474" width="90" height="60" rx="6"/></a><a href="#p-s5" aria-label="Go to step 5. Output projection and first residual add"><title>Go to step 5. Output projection and first residual add</title><rect x="170" y="584" width="260" height="46" rx="6"/></a><a href="#p-s5" aria-label="Go to step 5. Output projection and first residual add"><title>Go to step 5. Output projection and first residual add</title><rect x="282" y="676" width="150" height="36" rx="6"/></a><a href="#p-s6" aria-label="Go to step 6. Post-attention RMSNorm"><title>Go to step 6. Post-attention RMSNorm</title><rect x="170" y="776" width="260" height="30" rx="6"/></a><a href="#p-s7" aria-label="Go to step 7. MLP (SwiGLU)"><title>Go to step 7. MLP (SwiGLU)</title><rect x="170" y="806" width="260" height="30" rx="6"/></a><a href="#p-s8" aria-label="Go to step 8. Second residual add"><title>Go to step 8. Second residual add</title><rect x="282" y="880" width="150" height="42" rx="6"/></a><a href="#p-s9" aria-label="Go to step 9. Final RMSNorm"><title>Go to step 9. Final RMSNorm</title><rect x="140" y="990" width="320" height="25" rx="6"/></a><a href="#p-s10" aria-label="Go to step 10. Unembedding (LM head) and next-token choice"><title>Go to step 10. Unembedding (LM head) and next-token choice</title><rect x="140" y="1015" width="320" height="25" rx="6"/></a><a href="#p-s10" aria-label="Go to step 10. Unembedding (LM head) and next-token choice"><title>Go to step 10. Unembedding (LM head) and next-token choice</title><rect x="140" y="1090" width="320" height="50" rx="6"/></a><a id="dg-go" href="decode.html?s=4#dg-tok" aria-label="Go to the first decode step, which takes this token as input"><title>Go to the first decode step, which takes this token as input</title><rect x="140" y="1190" width="320" height="50" rx="6"/></a></g>
+</svg>
+<aside><div><b>What to look for</b></div>
+<ul><li>Attention needs the causal mask, because the keys of later prompt tokens are already there (step 3).</li><li>Decode ends every step with the same steps 9 and 10.</li></ul></aside></div>
+<div>The numbers in the diagram are the step numbers of the panel below; click a box to jump to that step. The panel shows the embedding lookup, one pass through the dashed box (layer 1), and then the final RMSNorm, the unembedding W_unembed (LM head) and a greedy choice, treating layer 1 as the last layer. The <a href="decode.html#diagram">decode diagram</a> has the same boxes and numbers.</div>
+</div>
+<div class="bar" id="controls"><div style="display:flex;align-items:center;gap:12px">
+<label for="sl" style="font-size:14px;color:var(--text-secondary)">S (prompt length)</label>
+<input type="range" id="sl" min="1" max="9" step="1" value="3" style="flex:1">
+<span id="tv" style="font-size:16px;font-weight:500;min-width:20px">3</span>
+<a class="top" href="#toc">↑ contents</a>
+</div>
+<div class="legend">
+<span><span class="cell w"></span>Model weight (fixed)</span>
+<span><span class="cell new"></span>Computed in this pass</span>
+<span><span class="cell mask"></span>Masked</span>
+<span><span class="cell skip"></span>Not needed</span>
+</div>
+</div>
+<div class="panel" id="panel-p"><div class="pt">Prefill: run all S prompt tokens through the layer in one pass (T = S)</div><div class="desc">The worked calculations use the last prompt token, the one that predicts the first new token. Inputs in the worked lines are shown rounded to 2 decimals; results are computed at full precision, so a check by hand can differ slightly.</div><div id="p"></div></div>
+<div class="formula" id="handoff">
+<div><b>Handoff to decode</b></div>
+<div id="ho" aria-live="polite"></div>
+<div>The words are only an illustration: the weights are random, so the greedy id in step 10 does not spell the next word, and the next page keeps its own fixed input ids.</div>
+</div>
+<div class="formula" id="compare">
+<div><b>Prefill vs. decode</b> (with a KV cache)</div>
+<div class="tw"><table>
+<tr><th></th><th>Prefill</th><th>One decode step</th></tr>
+<tr><td>Input</td><td>the whole prompt, S tokens</td><td>the one token chosen last</td></tr>
+<tr><td>Rows computed per layer</td><td>T = S</td><td>T = 1</td></tr>
+<tr><td>Attention scores</td><td>S × S, scores above the diagonal masked</td><td>1 × S, nothing to mask</td></tr>
+<tr><td>KV cache</td><td>writes S rows; does not need to read any</td><td>writes 1 row, reads all S rows</td></tr>
+<tr><td>Output</td><td>the first new token</td><td>the next new token</td></tr>
+<tr><td>How often</td><td>once per prompt</td><td>once per further token</td></tr>
+<tr><td>Latency it drives</td><td>time to first token (TTFT), together with any waiting in the queue</td><td>time between tokens</td></tr>
+<tr><td>Attention usually limited by</td><td>compute speed</td><td>memory bandwidth</td></tr>
+</table></div>
+<div>The operation counts behind the last row are worked out on the attention page, in <a href="attention.html#cost-sec">Cost: prefill vs. decode</a>. Serving systems may split a long prompt into chunks, or skip a prefix that is already cached; this page shows the plain case, one prompt in one pass.</div>
+</div>
+<div class="formula" id="references">
+<div><b>References</b></div>
+<div>Austin et al., "How to Scale Your Model", Google DeepMind, online, 2025. Part 4: <a href="https://jax-ml.github.io/scaling-book/transformers/">All the Transformer Math You Need to Know</a>. <code>https://jax-ml.github.io/scaling-book/transformers/</code></div>
+<div>The symbols and shape letters on this page (B, L, T, S, V, D, F, H, N, K, G, the gating einsum W_In1, W_In2, W_Out, W_unembed, the KV cache shape [2, S, L, K, H]) follow that chapter. Where this page differs: it uses Llama's RMSNorm and SiLU where the book's diagram writes a generic norm (layernorm in its text) and gelu, it leaves out RoPE, and it has a single head (N = K = 1). The book also does not number the steps; the step numbers here are this page's own.</div>
+</div>
+</main>
+<script src="layer.js"></script>
+<script>
+function render(t){const $=id=>document.getElementById(id);
+ $('tv').textContent=t;showPanels(t,[['p','prefill']]);
+ const prompt=dq(WORDS.slice(0,t).join(' '));
+ $('dg-ex').textContent='the prompt is '+prompt+', and the model produces '+nextW(t);
+ $('dg-intxt').textContent='Prompt: '+(t>4?t+' tokens':prompt);$('dg-newtxt').textContent='First new token: '+nextW(t);
+ $('dg-rows').innerHTML=cols(t).map(r=>'<g class="kvr kv-new"><rect x="595" y="'+(420+r*17)+'" width="220" height="15" rx="3"/><text x="705" y="'+(427.5+r*17)+'">K'+r+', V'+r+' · '+WORDS[r]+'</text></g>').join('');
+ $('ho-strip').innerHTML=handoffHTML(t);$('dg-go').setAttribute('href','decode.html?s='+(t+1)+'#dg-tok');
+ $('ho').innerHTML='The first new token, '+nextW(t)+', is not in the cache yet: a token\'s key and value are computed only when it goes through the model as input. <a href="decode.html?s='+(t+1)+'#dg-tok">Go to the first decode step →</a>'}
+document.getElementById('sl').oninput=e=>keepView(+e.target.value);
+const sl=document.getElementById('sl');
+sl.value=Math.min(9,Math.max(1,Math.trunc(+new URLSearchParams(location.search).get('s'))||3));render(+sl.value); // ?s=N, linked from the hand-off strip
+if(location.hash)document.getElementById(location.hash.slice(1))?.scrollIntoView(); // step sections exist only after render
+</script>
+</body>
+</html>

@@ -4,8 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KV cache and attention, step by step</title>
+<!-- the decoder page used to live here: keep its shared #links working -->
+<script>if(location.hash)location.replace('decode.html'+location.hash)</script>
 <style>
-/* theme colors: same as decode.html and attention.html, change all together */
+/* theme colors: same as layer.css and attention.html, change all together */
 :root{--text-primary:#1f1f1f;--text-secondary:#5e5e5e;--border:rgba(0,0,0,.12);--page:#ffffff;
 --font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 @media (prefers-color-scheme:dark){:root{--text-primary:#ececec;--text-secondary:#b3b3b3;--border:rgba(255,255,255,.14);--page:#191919}}
@@ -22,10 +24,12 @@ section p{margin:0}
 <body>
 <main>
 <h1>KV cache and attention, step by step</h1>
-<p>Two interactive pages that work through a Llama-style decoder layer with real numbers. Start with the first; the second builds on its notation and values.</p>
-<section><h2>1. <a href="decode.html">One Llama decoder layer: with vs. without KV cache</a></h2>
+<p>Three interactive pages that work through a Llama-style decoder layer with real numbers, in the order a model runs. Start with the first; the others build on its notation.</p>
+<section><h2>1. <a href="prefill.html">Prefill: filling the KV cache from the prompt</a></h2>
+<p>Run a whole prompt through the layer in one pass: where the KV cache comes from, why the causal mask is needed, and how the first new token is chosen.</p></section>
+<section><h2>2. <a href="decode.html">One Llama decoder layer: with vs. without KV cache</a></h2>
 <p>Follow a decode step from token embedding to next-token choice, and compare what is recomputed without a KV cache with what is reused with one.</p></section>
-<section><h2>2. <a href="attention.html">The attention op, with PyTorch side by side</a></h2>
+<section><h2>3. <a href="attention.html">The attention op, with PyTorch side by side</a></h2>
 <p>Zoom in on the operation that mixes tokens: shapes, masks, multiple heads, prefill vs. decode cost, and how a kernel computes it.</p></section>
 </main>
 </body>
