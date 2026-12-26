@@ -350,7 +350,7 @@ function flowSVG(t,kv){
   ms('Z',L)+br('[')+'<mn>'+j+'</mn>'+br(']')+'<mo>=</mo><mfrac><mrow>'+ms('Q',L)+'<mo>·</mo>'+ms('K',j)+'</mrow><msqrt>'+mi('H')+'</msqrt></mfrac><mo>=</mo><mn>'+f(rr.s[j]).replace('-','−')+'</mn></math></div></foreignObject></g>';
  // gray group = one op over all rows; a single arrow into it = an input every row shares
  const grp=(x,w)=>'<g class="dn d-gray"><rect class="grp" x="'+x+'" y="'+(top-6)+'" width="'+w+'" height="'+(t*RH+2)+'" rx="8"/></g>';
- const hd=[[45,'Input <tspan font-style="italic">a</tspan>'],[160,'Keys'],[357,'1. Scores: row '+sb('Z',L)],[515,'2. Weights P'],[648,'3. Weight × value'],[842,'Output']];
+ const hd=[[45,'Input <tspan font-style="italic">a</tspan>'],[160,'Keys'],[357,'1. Scores: row '+sb('Z',L)],[515,'2. Weights P'],[648,'3. Weight × value'],[842,'Output: row '+sb('O',L)+'<tspan dy="-3"> of </tspan><tspan font-style="italic">O</tspan>']];
  hd.forEach(([x,tx])=>g+='<text class="lb" x="'+x+'" y="22" text-anchor="middle" style="font-weight:500">'+tx+'</text>');
  g+='<text class="lb" x="357" y="40" text-anchor="middle" style="font-size:11.5px">all S = '+t+' computed this step (new '+sb('Q',L)+'<tspan dy="-3">)</tspan></text><text class="lb" x="648" y="40" text-anchor="middle" style="font-size:11.5px">V decides what</text>';
  g+=grp(256,202)+grp(470,90)+(kv?'':grp(12,66)+grp(644,82))+'<text class="lb" x="515" y="'+(yb+24)+'" text-anchor="middle" style="font-size:11.5px">softmax: sum = 1</text>';
@@ -370,7 +370,9 @@ function flowSVG(t,kv){
  const sx=764,sy=top+L*RH/2+BH/2; // + sits on the middle of the V rows; the weights are already printed as "w ×"
  g+='<path class="ln" d="M732 '+(top+BH/2)+'V'+(yb-BH/2)+'"/>'+ar(732,sy,sx-15,sy)+
   '<g class="dn d-gray"><circle cx="'+sx+'" cy="'+sy+'" r="13"/><text x="'+sx+'" y="'+sy+'">+</text></g>'+ar(sx+13,sy,800,sy)+
-  bx('d-purple',802,sy-BH/2,80,BH,sb('O',L))+'</svg>';
+  bx('d-purple',802,sy-BH/2,80,BH,sb('O',L))+
+  // without a cache (T = S) step 4 also recomputes the old rows of O; this diagram follows only row L
+  (!kv&&L?lb(842,sy+BH/2+15,(L===1?sb('O',0):sb('O',0)+'<tspan dy="-3">…</tspan>'+sb('O',L-1))+'<tspan dy="-3"> also recomputed (step 4)</tspan>'):'')+'</svg>';
  const legend='<div class="legend" style="margin:0 0 4px"><span><span class="cell new"></span>computed this step</span>'+(kv?'<span><span class="cell cache"></span>read from KV cache</span>':'<span><span class="cell redo"></span>recomputed (no cache)</span>')+'</div>';
  return '<div class="sub">K sets the weights, V supplies what is added; steps 1 to 4 below compute each part</div>'+legend+g}
 function cum(t,g){let s=0;for(let k=1;k<=t;k++)s+=g(k);return s}
